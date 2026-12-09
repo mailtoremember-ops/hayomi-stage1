@@ -1,22 +1,22 @@
-// main.rs v3
+// main.rs v2
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
 mod crypto;
+mod db;
 mod models;
-mod vault;
 
-use std::path::PathBuf;
 use std::sync::Mutex;
-
 use commands::AppState;
-use vault::Vault;
 
 fn main() {
     let db_path = get_db_path();
-    let vault = Vault::open(&db_path).expect("לא ניתן לפתוח את מסד הנתונים");
+    let conn    = db::open(&db_path).expect("לא ניתן לפתוח את מסד הנתונים");
 
-    let state = AppState { vault: Mutex::new(vault) };
+    let state = AppState {
+        db:  Mutex::new(conn),
+        key: Mutex::new(None),
+    };
 
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
@@ -27,7 +27,6 @@ fn main() {
             commands::lock,
             commands::change_password,
             commands::get_entries,
-            commands::get_entries_by_day,
             commands::get_entry,
             commands::create_entry,
             commands::update_entry,
@@ -43,12 +42,11 @@ fn main() {
         .expect("שגיאה בהפעלת האפליקציה");
 }
 
-/// הקובץ החדש journal.v2.db — הקובץ הישן journal.db נשאר במקומו ולא נוגעים בו
-fn get_db_path() -> PathBuf {
+fn get_db_path() -> String {
     if let Some(dir) = dirs_next::data_dir() {
         let app_dir = dir.join("com.hadaf.hayomi");
         std::fs::create_dir_all(&app_dir).ok();
-        return app_dir.join("journal.v2.db");
+        return app_dir.join("journal.db").to_string_lossy().into_owned();
     }
-    PathBuf::from("journal.v2.db")
+    "journal.db".to_string()
 }
