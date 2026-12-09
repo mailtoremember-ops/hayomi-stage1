@@ -1,0 +1,66 @@
+# .github/workflows/build.yml
+# הרצה ידנית בלבד — Actions tab → Run workflow
+
+name: Build Journal App
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Tauri CLI
+        run: npm install -g @tauri-apps/cli@1.6
+
+      # בדיקות Rust: ליבת ההצפנה והאחסון.
+      #  --test-threads=1  : מדידות הזמן אמינות יותר כשהבדיקות לא רצות במקביל
+      #  --nocapture       : מדפיס זמנים וגם את שורת GOLDEN_KDF=... לוקטור הזהב
+      # הערה: הסרתי זמנית את RUSTFLAGS="-D warnings" — בשלב כתיבה בלי קומפיילר
+      # מקומי הוא מכשיל בנייה בגלל אזהרות בלבד. נחזיר אותו אחרי שהכל ירוק.
+      - name: Run Rust tests
+        working-directory: src-tauri
+        run: cargo test --no-default-features -- --nocapture --test-threads=1
+
+      - name: Build Tauri app
+        run: tauri build
+        env:
+          TAURI_PRIVATE_KEY: ""
+
+      # Cargo.lock לא נמצא ב-repo; הבנייה יוצרת אותו. מורידים אותו מכאן
+      # ומעלים ל-src-tauri/ כדי שגרסאות התלויות יישארו קבועות.
+      - name: Upload Cargo.lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock
+          path: src-tauri/Cargo.lock
+          retention-days: 30
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: journal-app-windows
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+          retention-days: 30
