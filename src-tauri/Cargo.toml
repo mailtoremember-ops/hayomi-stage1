@@ -25,14 +25,23 @@ serde      = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand       = "0.8"
 hex        = "0.4"
-zeroize    = "1"  
+zeroize    = "1"
 thiserror  = "1"
 dirs-next  = "2"
 tauri-plugin-window-state = { git = "https://github.com/tauri-apps/plugins-workspace", branch = "v1" }
 
+# לבדיקות בלבד — לא נכנס לאפליקציה
+[dev-dependencies]
+tempfile = "3"
+
 [features]
 default     = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+
+# בדיקות ופיתוח: התלויות (Argon2, AES, SQLite) מקומפלות עם אופטימיזציה מלאה.
+# בלי זה Argon2 במצב debug איטי פי עשרות, והבדיקות ארוכות מאוד.
+[profile.dev.package."*"]
+opt-level = 3
 
 [profile.release]
 opt-level = 3
