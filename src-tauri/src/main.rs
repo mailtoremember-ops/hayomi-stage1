@@ -1,4 +1,4 @@
-// main.rs v3
+// main.rs v4
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
@@ -8,6 +8,8 @@ mod vault;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+
+use tauri::Manager;
 
 use commands::AppState;
 use vault::Vault;
@@ -21,6 +23,19 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(state)
+        .setup(|app| {
+            // רשת ביטחון: החלון מוגדר visible:false ומוצג אחרי שחזור מצב מה-JS.
+            // אם השחזור נכשל, מציגים אותו כאן אחרי 3 שניות כדי שלא יישאר מוסתר.
+            if let Some(win) = app.get_window("main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    if !win.is_visible().unwrap_or(true) {
+                        let _ = win.show();
+                    }
+                });
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::is_initialized,
             commands::unlock,

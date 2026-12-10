@@ -1,4 +1,9 @@
-// notes.js v3 — ללא כפתור שמור, auto-save בלבד עם פידבק
+// notes.js v4 — auto-save בלבד עם פידבק
+// תיקונים ביחס לגרסה הקודמת:
+//  • שמירות רצות בטור (לא חופפות), ומה שהוקלד תוך כדי שמירה לא נחשב "נקי"
+//  • flush() — שמירה מיידית של שינויים תלויים לפני נעילה / טעינה מחדש
+//  • כשל בשמירה מוצג למשתמש (ולא רק ל-console)
+//  • clear() — מנקה מצב ותצוגה בנעילה
 
 (function () {
 
@@ -18,6 +23,7 @@
   let activeId    = null;
   let saveTimer   = null;
   let isDirty     = false;
+  let editVersion = 0;            // עולה בכל הקלדה; מזהה הקלדה שקרתה בזמן שמירה
   let sidebarOpen = true;
 
   let initialized = false;
@@ -33,9 +39,9 @@
 
     sidebarToggle.addEventListener('click', toggleSidebar);
 
-    // Ctrl+S — שמירה מיידית
+    // Ctrl+S — שמירה מיידית (גם בפריסת מקלדת עברית)
     document.addEventListener('keydown', e => {
-      if (e.ctrlKey && e.key === 's') {
+      if (e.ctrlKey && (e.key === 's' || e.key === 'S' || e.key === 'ס')) {
         const tab = document.getElementById('tab-notes');
         if (!tab.classList.contains('hidden')) {
           e.preventDefault();
@@ -55,6 +61,9 @@
 
   async function load() {
     initOnce();
+    // שינויים שעדיין לא נשמרו חייבים להישמר לפני שמושכים מחדש מה-backend,
+    // אחרת הטעינה תדרוס את מה שהוקלד
+    await flush();
     try { notes = await API.getNotes(); }
     catch (e) { console.error('notes load:', e); notes = []; }
     renderList();
@@ -89,7 +98,7 @@
 
       del.addEventListener('click', async e => {
         e.stopPropagation();
-if (!await confirmDialog('למחוק את הרשומה?')) return;
+        if (!await confirmDialog('למחוק את הפתק?')) return;
         await deleteNote(note.id);
       });
 
@@ -145,45 +154,79 @@ if (!await confirmDialog('למחוק את הרשומה?')) return;
 
   function markDirty() {
     isDirty = true;
+    editVersion++;
     hideSaveIndicator();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveActive(true), 1500);
   }
 
-  async function saveActive(showFeedback = false) {
-    if (!activeId || !isDirty) return;
+  // ── שמירה ────────────────────────────────────────────────────
+  // כל השמירות עוברות בטור: שמירה חדשה מתחילה רק אחרי שהקודמת הסתיימה.
+  let saveChain = Promise.resolve(true);
+
+  function saveActive(showFeedback = false) {
+    const run = saveChain.then(() => doSave(showFeedback));
+    saveChain = run.catch(() => false);
+    return run;                     // מחזיר true/false: האם הכל נשמר
+  }
+
+  // אף פעם לא זורק; מחזיר true אם אין מה לשמור או שהשמירה הצליחה
+  async function doSave(showFeedback) {
+    if (!activeId || !isDirty) return true;
     clearTimeout(saveTimer);
 
+    // לוכדים את מה שיישמר ברגע זה (מה שיוקלד אחר כך ייחשב שינוי חדש)
+    const id      = activeId;
+    const version = editVersion;
     const title   = noteTitleInp.value.trim() || 'ללא כותרת';
     const content = noteContentInp.value;
 
     try {
-      const updated = await API.updateNote({ id: activeId, title, content });
-      const idx = notes.findIndex(n => n.id === activeId);
-      if (idx !== -1) { notes.splice(idx, 1); notes.unshift(updated); }
-      isDirty = false;
+      const updated = await API.updateNote({ id, title, content });
+      const idx = notes.findIndex(n => n.id === id);
+      if (idx !== -1) notes.splice(idx, 1);
+      notes.unshift(updated);
+
+      // "נקי" רק אם בזמן השמירה לא הוקלד דבר; אחרת נשאר מלוכלך וישמר שוב
+      if (activeId === id && editVersion === version) isDirty = false;
+
       renderList();
-      notesList.querySelectorAll('.note-list-item').forEach(el =>
-        el.classList.toggle('active', parseInt(el.dataset.id, 10) === activeId)
-      );
-      if (showFeedback) showSaveIndicator();
+      if (showFeedback && !isDirty) showSaveIndicator();
+      return true;
     } catch (e) {
       console.error('saveActive:', e);
+      showSaveError();
+      return false;
     }
+  }
+
+  // שמירה מיידית של שינויים תלויים (נעילה, מעבר טאב, טעינה מחדש).
+  // מחזיר false אם נשארו שינויים שלא נשמרו.
+  async function flush() {
+    clearTimeout(saveTimer);
+    if (!isDirty) { await saveChain; return true; }
+    return saveActive(false);
   }
 
   let indicatorTimer = null;
   function showSaveIndicator() {
+    saveIndicator.textContent = '✓ נשמר';
+    saveIndicator.style.color = 'var(--accent)';
     saveIndicator.classList.remove('hidden');
     clearTimeout(indicatorTimer);
     indicatorTimer = setTimeout(hideSaveIndicator, 2000);
+  }
+  function showSaveError() {
+    saveIndicator.textContent = '⚠ השמירה נכשלה';
+    saveIndicator.style.color = 'var(--danger)';
+    saveIndicator.classList.remove('hidden');
+    clearTimeout(indicatorTimer);   // נשאר מוצג עד הקלדה או שמירה מוצלחת
   }
   function hideSaveIndicator() { saveIndicator.classList.add('hidden'); }
 
   async function deleteActive() {
     if (!activeId) return;
-    const note = notes.find(n => n.id === activeId);
-    if (!await confirmDialog('למחוק את הרשומה?')) return;
+    if (!await confirmDialog('למחוק את הפתק?')) return;
     await deleteNote(activeId);
   }
 
@@ -193,6 +236,7 @@ if (!await confirmDialog('למחוק את הרשומה?')) return;
       notes = notes.filter(n => n.id !== id);
       if (activeId === id) {
         isDirty = false;
+        clearTimeout(saveTimer);
         notes.length > 0 ? openNote(notes[0].id) : showEmpty();
       }
       renderList();
@@ -201,6 +245,23 @@ if (!await confirmDialog('למחוק את הרשומה?')) return;
     }
   }
 
-  window.NotesView = { load };
+  // ── ניקוי בנעילה: אין תוכן מפוענח בזיכרון ה-JS או ב-DOM ───────
+  // חשוב: לקרוא ל-flush() לפני, כי כאן כל מה שלא נשמר נמחק.
+  function clear() {
+    clearTimeout(saveTimer);
+    clearTimeout(indicatorTimer);
+    notes    = [];
+    activeId = null;
+    isDirty  = false;
+    editVersion++;
+    notesList.textContent = '';
+    noteTitleInp.value    = '';
+    noteContentInp.value  = '';
+    hideSaveIndicator();
+    noteEmpty.classList.remove('hidden');
+    noteEditArea.classList.add('hidden');
+  }
+
+  window.NotesView = { load, flush, clear };
 
 })();

@@ -18,6 +18,15 @@
         <input type="password" id="password-input" placeholder="הכנס סיסמה..."
                autocomplete="current-password" />
       </div>
+      <div id="confirm-row" class="hidden">
+        <label for="password-confirm-input">אימות סיסמה</label>
+        <input type="password" id="password-confirm-input" placeholder="הקלד שוב..."
+               autocomplete="new-password" />
+      </div>
+      <div id="lock-warning" class="hidden"
+           style="font-size:.8rem;color:var(--text-muted);line-height:1.5;">
+        הנתונים מוצפנים ואין דרך לשחזר סיסמה. אם תשכח אותה — הנתונים יאבדו לצמיתות.
+      </div>
       <div class="lock-error" id="lock-error"></div>
       <button class="btn btn-primary" id="unlock-btn">כניסה</button>
     </div>
@@ -237,10 +246,8 @@
     </div>
   </div>
 
-  <script src="js/mock.js"></script>
+  <script src="js/util.js"></script>
   <script src="js/api.js"></script>
-  <script src="js/components/entry-card.js"></script>
-  <script src="js/components/note-card.js"></script>
   <script src="js/views/journal.js"></script>
   <script src="js/views/history.js"></script>
   <script src="js/views/notes.js"></script>
@@ -271,9 +278,16 @@
 </div>
 
 <script>
+    // החלון מוגדר visible:false ומוצג ע"י שחזור המצב. אם השחזור נכשל, ה-backend
+    // (main.rs) מציג את החלון אחרי כמה שניות, כדי שהאפליקציה לא תישאר מוסתרת.
     document.addEventListener('DOMContentLoaded', async () => {
-      const { restoreStateCurrent, StateFlags } = window.__TAURI__.windowState;
-      await restoreStateCurrent(StateFlags.ALL);
+      try {
+        const ws = window.__TAURI__ && window.__TAURI__.windowState;
+        if (!ws) return;                       // דפדפן (mock) — אין מה לשחזר
+        await ws.restoreStateCurrent(ws.StateFlags.ALL);
+      } catch (e) {
+        console.error('restoreStateCurrent:', e);
+      }
     });
   </script>
 

@@ -1,4 +1,8 @@
-// history.js v3 — חיפוש לפי טון, פריסה מקצועית
+// history.js v4
+// • כל הסינונים (כולל טון) מתבצעים ב-backend; הטון הוא חלק מהנתונים המוצפנים
+// • הקיבוץ לפי היום המקומי השמור ברשומה (day)
+// • רינדור בחלקים: לא מציירים אלפי כרטיסים בבת אחת, אלא ממשיכים בגלילה
+// • clear() — מנקה תוצאות וחיפוש בנעילה
 
 (function () {
 
@@ -10,7 +14,14 @@
   const clearBtn    = document.getElementById('search-clear');
   const container   = document.getElementById('history-entries');
 
+  const CHUNK = 40;                 // כמה כרטיסים לצייר בכל פעם
+
   let searchTimer = null;
+  let searchToken = 0;              // מונע מתשובה איטית לדרוס חיפוש חדש יותר
+  let groups      = [];             // [{ key, items }]
+  let nextGroup   = 0;
+  let sentinel    = null;
+  let observer    = null;
 
   let initialized = false;
   function initOnce() {
@@ -43,37 +54,61 @@
     await doSearch();
   }
 
+  function showMessage(text) {
+    stopObserving();
+    container.textContent = '';
+    const div = document.createElement('div');
+    div.className   = 'empty-state';
+    div.textContent = text;
+    container.appendChild(div);
+  }
+
   async function doSearch() {
-    container.innerHTML = '<div class="empty-state">טוען...</div>';
+    const token = ++searchToken;
+    showMessage('טוען...');
     const params = {
       query:    searchText.value.trim() || null,
       category: searchCat.value.trim()  || null,
+      tone:     searchTone.value        || null,
       dateFrom: searchFrom.value        || null,
       dateTo:   searchTo.value          || null,
     };
     try {
-      let entries = await API.searchEntries(params);
-
-      // סינון טון בצד ה-JS (שדה לא מוצפן)
-      const tone = searchTone.value;
-      if (tone) {
-        entries = entries.filter(e => e.tone === tone);
-      }
-
+      const entries = await API.searchEntries(params);
+      if (token !== searchToken) return;
       render(entries);
     } catch (e) {
-      container.innerHTML = `<div class="empty-state">שגיאה: ${e}</div>`;
+      if (token !== searchToken) return;
+      showMessage('שגיאה: ' + e);
     }
   }
 
+  // ── רינדור בחלקים ────────────────────────────────────────────
+  function stopObserving() {
+    if (observer) observer.disconnect();
+    if (sentinel) { sentinel.remove(); sentinel = null; }
+  }
+
   function render(entries) {
-    container.innerHTML = '';
+    stopObserving();
+    container.textContent = '';
+    groups    = [];
+    nextGroup = 0;
     if (entries.length === 0) {
-      container.innerHTML = '<div class="empty-state">לא נמצאו רשומות.</div>';
+      showMessage('לא נמצאו רשומות.');
       return;
     }
-    const groups = groupByDate(entries);
-    groups.forEach(({ date, items }) => {
+    groups = groupByDay(entries);
+    renderMore();
+  }
+
+  function renderMore() {
+    stopObserving();
+    let drawn = 0;
+    while (nextGroup < groups.length && drawn < CHUNK) {
+      const { key, items } = groups[nextGroup++];
+      const date = new Date(key + 'T12:00:00');
+
       const header = document.createElement('div');
       header.className = 'date-header';
       const hebSpan = document.createElement('span');
@@ -84,21 +119,38 @@
       gregSpan.textContent = window.toGregorianShort(date);
       header.append(hebSpan, gregSpan);
       container.appendChild(header);
+
       items.forEach(entry => container.appendChild(buildCard(entry)));
-    });
+      drawn += items.length;
+    }
+    if (nextGroup < groups.length) armSentinel();
   }
 
-  function groupByDate(entries) {
+  function armSentinel() {
+    sentinel = document.createElement('div');
+    sentinel.style.height = '1px';
+    container.appendChild(sentinel);
+
+    if (!('IntersectionObserver' in window)) {
+      renderMore();                 // אין תמיכה — מציירים הכל
+      return;
+    }
+    if (!observer) {
+      observer = new IntersectionObserver(items => {
+        if (items.some(i => i.isIntersecting)) renderMore();
+      }, { rootMargin: '600px' });
+    }
+    observer.observe(sentinel);
+  }
+
+  // קיבוץ לפי היום המקומי השמור (day), לא לפי תאריך ה-UTC
+  function groupByDay(entries) {
     const map = new Map();
     entries.forEach(e => {
-      const key = e.created_at.slice(0, 10);
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(e);
+      if (!map.has(e.day)) map.set(e.day, []);
+      map.get(e.day).push(e);
     });
-    return Array.from(map.entries()).map(([key, items]) => ({
-      date: new Date(key + 'T12:00:00'),
-      items,
-    }));
+    return Array.from(map.entries()).map(([key, items]) => ({ key, items }));
   }
 
   function buildCard(entry) {
@@ -148,12 +200,28 @@
     if (!await confirmDialog('למחוק את הרשומה?')) return;
     try {
       await API.deleteEntry(id);
+      window.JournalView?.invalidate?.();   // מסך היומן שומר רשומות במטמון
       await doSearch();
     } catch (e) {
       alert('שגיאה במחיקה: ' + e);
     }
   }
 
-  window.HistoryView = { load };
+  // ── ניקוי בנעילה ─────────────────────────────────────────────
+  function clear() {
+    searchToken++;                  // תשובות שעדיין בדרך יתעלמו
+    clearTimeout(searchTimer);
+    stopObserving();
+    groups    = [];
+    nextGroup = 0;
+    container.textContent = '';
+    searchText.value = '';
+    searchCat.value  = '';
+    searchTone.value = '';
+    searchFrom.value = '';
+    searchTo.value   = '';
+  }
+
+  window.HistoryView = { load, clear };
 
 })();

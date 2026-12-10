@@ -1,13 +1,32 @@
-// api.js v2
+// api.js v3
+// שכבת הגישה ל-backend. בדפדפן (בלי Tauri) טוענת את mock.js לפי דרישה —
+// בהפצה mock.js לא נטען בכלל.
 const isTauri = typeof window.__TAURI__ !== 'undefined';
+
+let mockReady = null;
+function loadMock() {
+  if (!mockReady) {
+    mockReady = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src     = 'js/mock.js';
+      s.onload  = resolve;
+      s.onerror = () => reject(new Error('mock.js לא נטען'));
+      document.head.appendChild(s);
+    });
+  }
+  return mockReady;
+}
 
 async function invoke(cmd, args = {}) {
   if (isTauri) return window.__TAURI__.tauri.invoke(cmd, args);
+  await loadMock();
   const fn = window.__MOCK__[cmd];
   if (!fn) throw new Error(`mock: פקודה לא קיימת — ${cmd}`);
   return fn(args);
 }
 
+// שמות הארגומנטים הראשיים הם camelCase (Tauri ממיר ל-snake_case ב-Rust).
+// שדות בתוך אובייקטים (entry, note, params) נשלחים כפי שהם — ראו models.rs.
 const API = {
   isInitialized:  ()                         => invoke('is_initialized'),
   unlock:         (password)                 => invoke('unlock', { password }),
@@ -15,12 +34,14 @@ const API = {
   changePassword: (oldPassword, newPassword) =>
                     invoke('change_password', { oldPassword, newPassword }),
 
-  getEntries:     ()                         => invoke('get_entries'),
-  getEntry:       (id)                       => invoke('get_entry',   { id }),
-  createEntry:    (entry, createdAt)         => invoke('create_entry',{ entry, createdAt }),
-  updateEntry:    (entry)                    => invoke('update_entry',{ entry }),
-  deleteEntry:    (id)                       => invoke('delete_entry',{ id }),
-  searchEntries:  (params)                   => invoke('search_entries', { params }),
+  getEntries:      ()                        => invoke('get_entries'),
+  getEntriesByDay: (day)                     => invoke('get_entries_by_day', { day }),
+  getEntry:        (id)                      => invoke('get_entry',    { id }),
+  // createdAt (UTC ISO) ו-day (יום מקומי YYYY-MM-DD) אופציונליים
+  createEntry:     (entry, createdAt, day)   => invoke('create_entry', { entry, createdAt, day }),
+  updateEntry:     (entry)                   => invoke('update_entry', { entry }),
+  deleteEntry:     (id)                      => invoke('delete_entry', { id }),
+  searchEntries:   (params)                  => invoke('search_entries', { params }),
 
   getNotes:       ()                         => invoke('get_notes'),
   getNote:        (id)                       => invoke('get_note',   { id }),

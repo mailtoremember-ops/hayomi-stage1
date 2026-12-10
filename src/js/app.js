@@ -1,4 +1,4 @@
-// app.js v3
+// app.js v4
 
 (async function () {
 
@@ -8,6 +8,9 @@
   const unlockBtn     = document.getElementById('unlock-btn');
   const lockError     = document.getElementById('lock-error');
   const lockLabel     = document.getElementById('lock-label');
+  const confirmRow    = document.getElementById('confirm-row');
+  const confirmInput  = document.getElementById('password-confirm-input');
+  const lockWarning   = document.getElementById('lock-warning');
   const tabBtns       = document.querySelectorAll('.tab-btn');
   const tabContents   = document.querySelectorAll('.tab-content');
   const settingsBtn   = document.getElementById('settings-btn');
@@ -15,6 +18,8 @@
   let autoLockMinutes = parseInt(localStorage.getItem('lock_timeout') || '15', 10);
   let autoLockTimer   = null;
   let activeTab       = 'journal';
+  let isSetup         = false;   // true = מסך יצירת סיסמה ראשונה (עם אימות)
+  let locking         = false;
 
   // ── גופן ────────────────────────────────────────────────────
   function applyFontSize(size) {
@@ -23,24 +28,65 @@
   applyFontSize(parseInt(localStorage.getItem('font_size') || '15', 10));
 
   // ── אתחול ───────────────────────────────────────────────────
+  function enterSetupMode() {
+    isSetup = true;
+    lockLabel.textContent = 'בחר סיסמה חדשה';
+    confirmRow.classList.remove('hidden');
+    lockWarning.classList.remove('hidden');
+    unlockBtn.textContent = 'יצירת סיסמה וכניסה';
+    passwordInput.setAttribute('autocomplete', 'new-password');
+  }
+
+  function leaveSetupMode() {
+    isSetup = false;
+    lockLabel.textContent = 'סיסמה';
+    confirmRow.classList.add('hidden');
+    lockWarning.classList.add('hidden');
+    confirmInput.value = '';
+    unlockBtn.textContent = 'כניסה';
+    passwordInput.setAttribute('autocomplete', 'current-password');
+  }
+
   async function init() {
-    const initialized = await API.isInitialized().catch(() => false);
-    if (!initialized) lockLabel.textContent = 'בחר סיסמה חדשה';
+    // אם הבדיקה נכשלת — לא מניחים שאין כספת (זה היה מציג יצירת סיסמה בטעות)
+    const initialized = await API.isInitialized().catch(e => {
+      console.error('isInitialized:', e);
+      return true;
+    });
+    if (!initialized) enterSetupMode();
     passwordInput.focus();
   }
 
   async function doUnlock() {
     const pw = passwordInput.value.trim();
     if (!pw) return;
+
+    // יצירת סיסמה ראשונה: אימות כפול ואורך מינימלי.
+    // טעות הקלדה כאן נועלת את היומן לצמיתות, ולכן עוצרים לפני שפונים ל-backend.
+    if (isSetup) {
+      if (pw.length < 4) {
+        lockError.textContent = 'סיסמה חייבת להכיל לפחות 4 תווים';
+        return;
+      }
+      if (pw !== confirmInput.value.trim()) {
+        lockError.textContent = 'הסיסמאות אינן תואמות';
+        confirmInput.value = '';
+        confirmInput.focus();
+        return;
+      }
+    }
+
     unlockBtn.disabled    = true;
     lockError.textContent = '';
     try {
       await API.unlock(pw);
+      if (isSetup) leaveSetupMode();
       await onUnlocked();
     } catch (e) {
       console.error('unlock error:', e);
       lockError.textContent = typeof e === 'string' ? e : (e?.message || JSON.stringify(e) || 'שגיאה לא ידועה');
       passwordInput.value   = '';
+      confirmInput.value    = '';
       passwordInput.focus();
     } finally {
       unlockBtn.disabled = false;
@@ -51,18 +97,44 @@
     lockScreen.classList.add('hidden');
     appShell.classList.add('visible');
     passwordInput.value = '';
+    confirmInput.value  = '';
     startAutoLock();
     switchTab(activeTab);
   }
 
+  // סדר הפעולות בנעילה חשוב:
+  //  1. שמירה מיידית של פתק פתוח (דורש שהכספת עדיין פתוחה)
+  //  2. ניקוי כל מה שמפוענח בזיכרון ה-JS ובתצוגה
+  //  3. נעילת ה-backend (מחיקת המפתח)
+  //  4. רק אז מציגים את מסך הנעילה
   async function doLock() {
-    await API.lock();
+    if (locking) return;
+    locking = true;
     clearAutoLock();
+
+    let allSaved = true;
+    try { allSaved = await window.NotesView?.flush?.() ?? true; }
+    catch (e) { console.error('flush before lock:', e); allSaved = false; }
+
+    window.JournalView?.clear?.();
+    window.HistoryView?.clear?.();
+    window.NotesView?.clear?.();
+
+    try { await API.lock(); }
+    catch (e) { console.error('lock:', e); }
+
+    // סוגרים חלונות פתוחים ומנקים שדות רגישים
+    document.querySelectorAll('.modal-overlay').forEach(m => m.classList.add('hidden'));
+    document.getElementById('confirm-overlay')?.classList.add('hidden');
+    oldPwInput.value = ''; newPwInput.value = ''; newPw2Input.value = '';
+    pwChangeError.textContent = '';
+
     appShell.classList.remove('visible');
     lockScreen.classList.remove('hidden');
-    lockError.textContent = '';
+    lockError.textContent = allSaved ? '' : 'שים לב: השינויים האחרונים בפתק לא נשמרו';
     passwordInput.value   = '';
     passwordInput.focus();
+    locking = false;
   }
 
   // ── auto-lock ────────────────────────────────────────────────
@@ -150,12 +222,25 @@
       if (newPw.length < 4) {
         pwChangeError.textContent = 'סיסמה חייבת להכיל לפחות 4 תווים'; return;
       }
+      settingsSaveBtn.disabled = true;
       try {
         await API.changePassword(oldPw, newPw);
       } catch (e) {
         pwChangeError.textContent = typeof e === 'string' ? e : 'שגיאה בשינוי סיסמה';
+        settingsSaveBtn.disabled = false;
         return;
       }
+      settingsSaveBtn.disabled = false;
+      // משוב ברור על הצלחה, ואז סגירה
+      pwChangeError.style.color = 'var(--accent)';
+      pwChangeError.textContent = '✓ הסיסמה שונתה';
+      oldPwInput.value = ''; newPwInput.value = ''; newPw2Input.value = '';
+      setTimeout(() => {
+        settingsModal.classList.add('hidden');
+        pwChangeError.style.color = '';
+        pwChangeError.textContent = '';
+      }, 1200);
+      return;
     }
     settingsModal.classList.add('hidden');
   });
@@ -344,6 +429,7 @@ window.confirmDialog = function(message) {
 
   unlockBtn.addEventListener('click', doUnlock);
   passwordInput.addEventListener('keydown', e => { if (e.key === 'Enter') doUnlock(); });
+  confirmInput.addEventListener('keydown',  e => { if (e.key === 'Enter') doUnlock(); });
 
   await init();
 

@@ -1,5 +1,8 @@
-// journal.js v4.1
-// תיקון: datepicker מוצב לפי left של אזור התאריך, לא right
+// journal.js v5
+// • טעינה לפי יום (שאילתה על אינדקס, מפענחת רק את היום המוצג)
+// • מטמון של היום המוצג ושני הימים הסמוכים — מעבר בין ימים מיידי
+// • יום מקומי (לא UTC) בכל חישוב של "היום"
+// • clear() — מנקה מצב ותצוגה בנעילה
 
 (function () {
 
@@ -32,7 +35,8 @@
   const editCancelBtn   = document.getElementById('edit-cancel-btn');
 
   let currentDate  = new Date();
-  let allEntries   = [];
+  let pinnedToday  = true;      // true = התצוגה עוקבת אחרי "היום" (גם אחרי חצות)
+  let active       = false;     // false כשהאפליקציה נעולה
   let newTone      = null;
   let newRating    = null;
   let panelOpen    = false;
@@ -41,8 +45,14 @@
   let editTone     = null;
   let editRating   = null;
 
-  function dateKey(d) { return d.toISOString().slice(0, 10); }
+  // יום (YYYY-MM-DD) → רשומות. מכיל לכל היותר את היום המוצג והסמוכים לו.
+  const dayCache = new Map();
+  let viewToken  = 0;           // מונע מתשובה איטית לדרוס תצוגה חדשה יותר
 
+  // ── תאריכים: יום מקומי (util.js) ─────────────────────────────
+  const { dayKey, shiftDay } = window.Util;
+
+  // חותמת UTC לרשומה ביום עבר: היום שנבחר, בשעה הנוכחית
   function selectedDateISO() {
     const now = new Date();
     const d   = new Date(currentDate);
@@ -50,11 +60,18 @@
     return d.toISOString();
   }
 
+  function byTime(a, b) {
+    if (a.created_at < b.created_at) return -1;
+    if (a.created_at > b.created_at) return 1;
+    return a.id - b.id;
+  }
+
   function autoResize(el) {
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 220) + 'px';
   }
 
+  // ── אתחול חד-פעמי ────────────────────────────────────────────
   let initialized = false;
   function initOnce() {
     if (initialized) return;
@@ -77,14 +94,14 @@
       const val = e.target.value;
       if (!val) return;
       const chosen = new Date(val + 'T12:00:00');
-      if (dateKey(chosen) > dateKey(new Date())) return;
+      if (dayKey(chosen) > dayKey(new Date())) return;
       currentDate = chosen;
+      pinnedToday = dayKey(chosen) === dayKey(new Date());
       // מחזיר datepicker למצב נסתר
       datePickerInp.style.pointerEvents = 'none';
       datePickerInp.style.width  = '1px';
       datePickerInp.style.height = '1px';
-      renderDate();
-      renderEntries();
+      showCurrent();
     });
 
     fab.addEventListener('click', togglePanel);
@@ -111,15 +128,24 @@
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && panelOpen) closePanel();
     });
+
+    // חצות: אם האפליקציה נשארה פתוחה והתצוגה עוקבת אחרי "היום" — מתקדמים ליום החדש
+    setInterval(rolloverCheck, 30000);
+    window.addEventListener('focus', rolloverCheck);
   }
 
-  // ── datepicker — מוצב מתחת לאזור התאריך ──────────────────
+  function rolloverCheck() {
+    if (!active || !pinnedToday) return;
+    if (dayKey(new Date()) === dayKey(currentDate)) return;
+    currentDate = new Date();
+    showCurrent();
+  }
+
+  // ── datepicker — מוצב מתחת לאזור התאריך ──────────────────────
   function openDatePicker() {
     const center = document.querySelector('.date-nav-center');
     const rect   = center.getBoundingClientRect();
-
-    // מרכז ה-datepicker מתחת לאזור התאריך
-    const midX = rect.left + rect.width / 2;
+    const midX   = rect.left + rect.width / 2;
 
     datePickerInp.style.position      = 'fixed';
     datePickerInp.style.top           = rect.bottom + 'px';
@@ -129,10 +155,9 @@
     datePickerInp.style.opacity       = '0';
     datePickerInp.style.pointerEvents = 'auto';
 
-    datePickerInp.max   = dateKey(new Date());
-    datePickerInp.value = dateKey(currentDate);
+    datePickerInp.max   = dayKey(new Date());
+    datePickerInp.value = dayKey(currentDate);
 
-    // showPicker מציב את הפופאפ ליד ה-input עצמו
     try {
       datePickerInp.showPicker();
     } catch {
@@ -168,41 +193,87 @@
     fab.classList.remove('fab-open');
   }
 
+  // ── טעינה ותצוגה ─────────────────────────────────────────────
   async function load() {
     initOnce();
-    try { allEntries = await API.getEntries(); }
-    catch (e) { console.error('journal load:', e); allEntries = []; }
+    active = true;
+    if (pinnedToday) currentDate = new Date();
+    await showCurrent();
+  }
+
+  async function loadDay(key) {
+    if (dayCache.has(key)) return dayCache.get(key);
+    const list = await API.getEntriesByDay(key);
+    // אם בינתיים נכנס ערך למטמון (למשל רשומה חדשה) — הוא הקובע
+    if (!dayCache.has(key)) dayCache.set(key, list);
+    return dayCache.get(key);
+  }
+
+  async function showCurrent() {
+    const token = ++viewToken;
+    const key   = dayKey(currentDate);
     renderDate();
-    renderEntries();
+    let list;
+    try {
+      list = await loadDay(key);
+    } catch (e) {
+      if (token !== viewToken) return;
+      console.error('journal load:', e);
+      entriesEl.textContent = '';
+      const msg = document.createElement('div');
+      msg.className   = 'empty-state';
+      msg.textContent = 'שגיאה בטעינת היום: ' + e;
+      entriesEl.appendChild(msg);
+      return;
+    }
+    if (token !== viewToken) return;
+    renderEntries(list);
+    warmNeighbors(key);
+  }
+
+  // טוען ברקע את היום הקודם והבא, ומשחרר ימים רחוקים מהמטמון
+  function warmNeighbors(key) {
+    const today = dayKey(new Date());
+    const keep  = new Set([key]);
+    [-1, +1].forEach(delta => {
+      const k = dayKey(shiftDay(currentDate, delta));
+      if (k > today) return;
+      keep.add(k);
+      if (!dayCache.has(k)) loadDay(k).catch(() => {});
+    });
+    for (const k of Array.from(dayCache.keys())) {
+      if (!keep.has(k)) dayCache.delete(k);
+    }
   }
 
   function navigate(delta) {
-    const d = new Date(currentDate);
-    d.setDate(d.getDate() + delta);
-    if (dateKey(d) > dateKey(new Date())) return;
+    const d = shiftDay(currentDate, delta);
+    if (dayKey(d) > dayKey(new Date())) return;
     currentDate = d;
-    renderDate();
-    renderEntries();
+    pinnedToday = dayKey(d) === dayKey(new Date());
+    showCurrent();
   }
 
   function renderDate() {
-    const isToday = dateKey(currentDate) === dateKey(new Date());
+    const isToday = dayKey(currentDate) === dayKey(new Date());
     dateHeb.textContent    = window.toHebrewDate(currentDate);
     dateGreg.textContent   = window.toGregorianShort(currentDate);
     dateNext.disabled      = isToday;
     dateNext.style.opacity = isToday ? '.3' : '1';
   }
 
-  function renderEntries() {
-    const key    = dateKey(currentDate);
-    const todays = allEntries.filter(e => e.created_at.slice(0, 10) === key);
+  function renderEntries(list) {
     entriesEl.innerHTML = '';
-    if (todays.length === 0) {
+    if (!list || list.length === 0) {
       entriesEl.innerHTML =
         '<div class="empty-state">אין רשומות להיום.<br>לחץ על + כדי להוסיף.</div>';
       return;
     }
-    todays.forEach(entry => entriesEl.appendChild(buildCard(entry)));
+    list.forEach(entry => entriesEl.appendChild(buildCard(entry)));
+  }
+
+  function currentList() {
+    return dayCache.get(dayKey(currentDate)) || [];
   }
 
   function buildCard(entry) {
@@ -257,25 +328,32 @@
     return card;
   }
 
+  // ── הוספה / מחיקה / עריכה ────────────────────────────────────
   async function addEntry() {
     const text = contentInput.value.trim();
     if (!text) { contentInput.focus(); return; }
     submitBtn.disabled = true;
     try {
-      const isToday   = dateKey(currentDate) === dateKey(new Date());
+      const key       = dayKey(currentDate);            // היום המקומי שבו נכתבת הרשומה
+      const isToday   = key === dayKey(new Date());
       const createdAt = isToday ? undefined : selectedDateISO();
       const entry = await API.createEntry(
         { content: text, tone: newTone || null,
           rating: newRating || null, category: catInput.value.trim() || null },
-        createdAt
+        createdAt,
+        key
       );
-      allEntries.push(entry);
-      allEntries.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      const list = (dayCache.get(key) || []).slice();
+      list.push(entry);
+      list.sort(byTime);
+      dayCache.set(key, list);
       closePanel();
-      renderEntries();
-      setTimeout(() =>
-        entriesEl.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50
-      );
+      if (dayKey(currentDate) === key) {
+        renderEntries(list);
+        setTimeout(() =>
+          entriesEl.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50
+        );
+      }
     } catch (e) {
       alert('שגיאה בהוספת רשומה: ' + e);
     } finally {
@@ -285,11 +363,11 @@
 
   async function deleteEntry(id) {
     if (!await confirmDialog('למחוק את הרשומה?')) return;
-
     try {
       await API.deleteEntry(id);
-      allEntries = allEntries.filter(e => e.id !== id);
-      renderEntries();
+      const key = dayKey(currentDate);
+      dayCache.set(key, currentList().filter(e => e.id !== id));
+      renderEntries(currentList());
     } catch (e) { alert('שגיאה במחיקה: ' + e); }
   }
 
@@ -321,10 +399,13 @@
         tone: editTone || null, rating: editRating || null,
         category: editCatInput.value.trim() || null,
       });
-      const idx = allEntries.findIndex(e => e.id === updated.id);
-      if (idx !== -1) allEntries[idx] = updated;
+      const key  = dayKey(currentDate);
+      const list = currentList().slice();
+      const idx  = list.findIndex(e => e.id === updated.id);
+      if (idx !== -1) list[idx] = updated;
+      dayCache.set(key, list);
       closeEdit();
-      renderEntries();
+      renderEntries(list);
     } catch (e) {
       alert('שגיאה בשמירה: ' + e);
     } finally {
@@ -332,6 +413,27 @@
     }
   }
 
-  window.JournalView = { load };
+  // ── ניקוי בנעילה: אין תוכן מפוענח בזיכרון ה-JS או ב-DOM ───────
+  function clear() {
+    active = false;
+    viewToken++;                       // תשובות שעדיין בדרך יתעלמו
+    dayCache.clear();
+    entriesEl.textContent = '';
+    contentInput.value    = '';
+    contentInput.style.height = 'auto';
+    catInput.value        = '';
+    editContent.value     = '';
+    editCatInput.value    = '';
+    newTone = null; newRating = null; editTone = null; editRating = null;
+    closePanel();
+    closeEdit();
+  }
+
+  // נקרא כשהרשומות השתנו מחוץ למסך הזה (למשל מחיקה בהיסטוריה)
+  function invalidate() {
+    dayCache.clear();
+  }
+
+  window.JournalView = { load, clear, invalidate };
 
 })();
