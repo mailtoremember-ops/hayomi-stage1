@@ -7,7 +7,24 @@ on:
   workflow_dispatch:
 
 jobs:
+  # בדיקות JS: תאריך עברי, יום מקומי, חוזה api.js ↔ mock.js, ושמירת פתקים.
+  # רצות בלינוקס עם TZ=Asia/Jerusalem כדי שבדיקות אזור הזמן יהיו משמעותיות.
+  test-js:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Jerusalem
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run JS tests
+        run: node --test tests/js/dates.test.js tests/js/contract.test.js tests/js/notes.test.js
+
   build-windows:
+    needs: test-js
     runs-on: windows-latest
 
     steps:
