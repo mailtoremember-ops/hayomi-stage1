@@ -1,10 +1,10 @@
-// vault.rs v1
+// vault.rs v2
 // כל הלוגיקה של האחסון והמפתחות, ללא תלות ב-Tauri — כדי שאפשר לבדוק אותה ישירות.
 //
 // מבנה:
 //  meta     : format_version, kdf_params, salt, wrapped_key
 //  entries  : id, day (גלוי, עם אינדקס), created_at, updated_at, payload (מוצפן)
-//  notes    : id, created_at, updated_at, payload (מוצפן)
+//  notes    : id, created_at, updated_at, position (סדר ידני, גלוי), payload (מוצפן)
 //
 // מפתח ראשי אקראי מצפין את כל ה-payloads. הסיסמה גוזרת רק מפתח עוטף (KEK)
 // שעוטף את המפתח הראשי ב-wrapped_key. לכן שינוי סיסמה = עטיפה מחדש של
@@ -407,7 +407,8 @@ impl Vault {
         )?;
         let now = self.now_ts()?;
         self.conn.execute(
-            "INSERT INTO notes (created_at, updated_at, payload) VALUES (?1, ?1, ?2)",
+            "INSERT INTO notes (created_at, updated_at, position, payload)
+             VALUES (?1, ?1, (SELECT COALESCE(MIN(position), 1) - 1 FROM notes), ?2)",
             params![now, payload],
         )?;
         self.get_note(self.conn.last_insert_rowid())
@@ -424,7 +425,7 @@ impl Vault {
     pub fn get_notes(&self) -> Result<Vec<Note>, VaultError> {
         self.query_notes(
             "SELECT id, created_at, updated_at, payload FROM notes
-             ORDER BY updated_at DESC, id DESC",
+             ORDER BY position ASC, id DESC",
             &[],
         )
     }
@@ -445,6 +446,41 @@ impl Vault {
             return Err(VaultError::NotFound);
         }
         self.get_note(upd.id)
+    }
+
+    /// קובע את סדר הפתקים: ids = כל הפתקים הקיימים, מלמעלה למטה.
+    /// הרשימה חייבת להתאים בדיוק לפתקים הקיימים (בלי חסרים, כפולים או לא-קיימים);
+    /// אחרת לא משתנה כלום. הכתיבה בטרנזקציה אחת. עריכת תוכן לא משנה סדר.
+    pub fn reorder_notes(&self, ids: &[i64]) -> Result<(), VaultError> {
+        self.key()?;
+
+        let mut existing: Vec<i64> = {
+            let mut stmt = self.conn.prepare("SELECT id FROM notes")?;
+            let rows = stmt.query_map([], |r| r.get::<_, i64>(0))?;
+            let mut v = Vec::new();
+            for r in rows {
+                v.push(r?);
+            }
+            v
+        };
+        existing.sort_unstable();
+        let mut wanted = ids.to_vec();
+        wanted.sort_unstable();
+        if wanted != existing {
+            return Err(VaultError::InvalidInput(
+                "רשימת הפתקים אינה תואמת את הקיימים — הסדר לא עודכן".into(),
+            ));
+        }
+
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut stmt = tx.prepare("UPDATE notes SET position = ?1 WHERE id = ?2")?;
+            for (i, id) in ids.iter().enumerate() {
+                stmt.execute(params![(i as i64) + 1, id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn delete_note(&self, id: i64) -> Result<DeleteResult, VaultError> {
@@ -498,16 +534,46 @@ fn migrate(conn: &Connection) -> Result<(), VaultError> {
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
+            position   INTEGER NOT NULL DEFAULT 0,  -- סדר ברשימה; קטן = למעלה
             payload    BLOB NOT NULL    -- מוצפן
         );
         ",
     )?;
+    ensure_notes_position(conn)?;
 
     match get_meta(conn, META_FORMAT)? {
         None => Ok(()),
         Some(v) if v.as_slice() == FORMAT_VERSION => Ok(()),
         Some(_) => Err(VaultError::UnsupportedFormat),
     }
+}
+
+/// שדרוג מסד קיים שנוצר לפני שהיה סדר ידני לפתקים: מוסיף את העמודה position
+/// ומדרג את הפתקים בסדר שהיה מוצג עד עכשיו (עריכה אחרונה למעלה) —
+/// כך שום דבר לא זז עד שהמשתמש משנה סדר. בטרנזקציה אחת; אם העמודה כבר קיימת — לא עושה כלום.
+fn ensure_notes_position(conn: &Connection) -> Result<(), VaultError> {
+    let has_column = {
+        let mut stmt = conn.prepare(
+            "SELECT 1 FROM pragma_table_info('notes') WHERE name = 'position'",
+        )?;
+        stmt.exists([])?
+    };
+    if has_column {
+        return Ok(());
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "
+        ALTER TABLE notes ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+        UPDATE notes SET position = (
+            SELECT COUNT(*) FROM notes AS n2
+            WHERE n2.updated_at > notes.updated_at
+               OR (n2.updated_at = notes.updated_at AND n2.id > notes.id)
+        ) + 1;
+        ",
+    )?;
+    tx.commit()?;
+    Ok(())
 }
 
 fn get_meta(conn: &Connection, key: &str) -> Result<Option<Vec<u8>>, VaultError> {
@@ -1173,12 +1239,13 @@ mod tests {
         let n1 = v.create_note(&NewNote { title: "א".into(), content: "1".into() }).unwrap();
         std::thread::sleep(Duration::from_millis(20));
         let n2 = v.create_note(&NewNote { title: "ב".into(), content: "2".into() }).unwrap();
-        assert_eq!(v.get_notes().unwrap()[0].id, n2.id);
+        assert_eq!(v.get_notes().unwrap()[0].id, n2.id); // חדש למעלה
 
         std::thread::sleep(Duration::from_millis(20));
         let up = v.update_note(&UpdateNote { id: n1.id, title: "א2".into(), content: "11".into() }).unwrap();
         assert_eq!(up.title, "א2");
-        assert_eq!(v.get_notes().unwrap()[0].id, n1.id); // עודכן אחרון → ראשון
+        // עריכה לא משנה סדר
+        assert_eq!(v.get_notes().unwrap()[0].id, n2.id);
 
         assert!(matches!(
             v.update_note(&UpdateNote { id: 777, title: "".into(), content: "".into() }),
@@ -1186,6 +1253,154 @@ mod tests {
         ));
         v.delete_note(n1.id).unwrap();
         assert_eq!(v.get_notes().unwrap().len(), 1);
+    }
+
+    // ── סדר ידני של פתקים ───────────────────────────────────
+
+    fn note(v: &Vault, title: &str) -> i64 {
+        v.create_note(&NewNote { title: title.into(), content: "c".into() }).unwrap().id
+    }
+    fn order(v: &Vault) -> Vec<i64> {
+        v.get_notes().unwrap().into_iter().map(|n| n.id).collect()
+    }
+
+    #[test]
+    fn new_notes_go_to_the_top() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = fresh(dir.path(), "pw");
+        let a = note(&v, "א");
+        let b = note(&v, "ב");
+        let c = note(&v, "ג");
+        assert_eq!(order(&v), vec![c, b, a]);
+    }
+
+    #[test]
+    fn reorder_persists_across_reopen_and_survives_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let a;
+        let b;
+        let c;
+        {
+            let v = fresh(dir.path(), "pw");
+            a = note(&v, "א");
+            b = note(&v, "ב");
+            c = note(&v, "ג");
+            v.reorder_notes(&[a, c, b]).unwrap();
+            assert_eq!(order(&v), vec![a, c, b]);
+
+            // עריכה לא מזיזה
+            v.update_note(&UpdateNote { id: b, title: "ב2".into(), content: "x".into() }).unwrap();
+            assert_eq!(order(&v), vec![a, c, b]);
+        }
+        let mut v = new_vault(dir.path());
+        v.unlock("pw").unwrap();
+        assert_eq!(order(&v), vec![a, c, b]);
+
+        // פתק חדש נכנס לראש גם אחרי סידור ידני
+        let d = note(&v, "ד");
+        assert_eq!(order(&v), vec![d, a, c, b]);
+    }
+
+    #[test]
+    fn reorder_rejects_mismatched_lists_and_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = fresh(dir.path(), "pw");
+        let a = note(&v, "א");
+        let b = note(&v, "ב");
+        let c = note(&v, "ג");
+        let before = order(&v);
+
+        assert!(v.reorder_notes(&[a, b]).is_err());            // חסר פתק
+        assert!(v.reorder_notes(&[a, b, c, c]).is_err());      // כפול
+        assert!(v.reorder_notes(&[a, a, b]).is_err());         // כפול וחסר
+        assert!(v.reorder_notes(&[a, b, 9999]).is_err());      // לא קיים
+        assert!(v.reorder_notes(&[]).is_err());                // ריק כשיש פתקים
+        assert_eq!(order(&v), before);
+    }
+
+    #[test]
+    fn reorder_after_delete_and_with_no_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = fresh(dir.path(), "pw");
+        v.reorder_notes(&[]).unwrap();                         // אין פתקים — תקין
+
+        let a = note(&v, "א");
+        let b = note(&v, "ב");
+        let c = note(&v, "ג");
+        v.delete_note(b).unwrap();
+        v.reorder_notes(&[a, c]).unwrap();
+        assert_eq!(order(&v), vec![a, c]);
+        assert!(v.reorder_notes(&[a, b, c]).is_err());         // הפתק שנמחק כבר לא קיים
+    }
+
+    #[test]
+    fn reorder_requires_unlocked_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = fresh(dir.path(), "pw");
+        let a = note(&v, "א");
+        v.lock();
+        assert!(matches!(v.reorder_notes(&[a]), Err(VaultError::Locked)));
+    }
+
+    #[test]
+    fn reorder_does_not_break_note_contents() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = fresh(dir.path(), "pw");
+        let a = v.create_note(&NewNote { title: "כותרת א".into(), content: "תוכן א".into() }).unwrap().id;
+        let b = v.create_note(&NewNote { title: "כותרת ב".into(), content: "תוכן ב".into() }).unwrap().id;
+        v.reorder_notes(&[a, b]).unwrap();
+        let notes = v.get_notes().unwrap();
+        assert_eq!(notes[0].title, "כותרת א");
+        assert_eq!(notes[0].content, "תוכן א");
+        assert_eq!(notes[1].title, "כותרת ב");
+    }
+
+    /// DB שנוצר לפני שהיה סדר ידני (בלי עמודת position) — כמו הקובץ שכבר קיים אצל המשתמש
+    #[test]
+    fn upgrade_of_an_existing_db_without_position_keeps_the_visible_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("v.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);
+                CREATE TABLE entries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, payload BLOB NOT NULL);
+                CREATE TABLE notes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, payload BLOB NOT NULL);
+                INSERT INTO notes (id, created_at, updated_at, payload) VALUES
+                    (1, '2024-01-01T00:00:00.000Z', '2024-01-05T00:00:00.000Z', x'00'),
+                    (2, '2024-01-02T00:00:00.000Z', '2024-01-03T00:00:00.000Z', x'00'),
+                    (3, '2024-01-03T00:00:00.000Z', '2024-01-09T00:00:00.000Z', x'00'),
+                    (4, '2024-01-04T00:00:00.000Z', '2024-01-09T00:00:00.000Z', x'00');
+                ",
+            )
+            .unwrap();
+        }
+        // הסדר שהוצג עד היום: עריכה אחרונה למעלה, ובשוויון — המזהה הגבוה למעלה → 4, 3, 1, 2
+        let ranks = |v: &Vault| -> Vec<(i64, i64)> {
+            let mut stmt = v.conn.prepare("SELECT id, position FROM notes ORDER BY position, id DESC").unwrap();
+            let rows: Vec<(i64, i64)> = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect();
+            rows
+        };
+        {
+            let v = Vault::open_with(&path, TEST_KDF).unwrap();
+            assert_eq!(ranks(&v), vec![(4, 1), (3, 2), (1, 3), (2, 4)]);
+        }
+        {
+            // פתיחה חוזרת לא מדרגת מחדש
+            let v = Vault::open_with(&path, TEST_KDF).unwrap();
+            v.conn.execute("UPDATE notes SET position = 10 WHERE id = 2", []).unwrap();
+        }
+        let v = Vault::open_with(&path, TEST_KDF).unwrap();
+        assert_eq!(ranks(&v).last().unwrap(), &(2, 10));
     }
 
     // ── תקציב מהירות ────────────────────────────────────────

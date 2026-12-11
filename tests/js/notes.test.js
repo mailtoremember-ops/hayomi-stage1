@@ -25,22 +25,27 @@ function el() {
   };
 }
 
-function setup({ updateNote, notes }) {
+function setup({ updateNote, notes, reorder }) {
   const els = {};
   const getEl = id => (els[id] = els[id] || el());
   const calls = [];
+  const reorders = [];
+  const alerts = [];
+  const docHandlers = {};
+  let getNotesCalls = 0;
   const ctx = {
     console, Promise, setTimeout, clearTimeout, parseInt,
     document: {
       getElementById: getEl,
       querySelector: () => el(),
       createElement: () => el(),
-      addEventListener() {},
+      addEventListener: (ev, fn) => { (docHandlers[ev] = docHandlers[ev] || []).push(fn); },
     },
     confirmDialog: async () => true,
-    alert() {},
+    alert: m => alerts.push(m),
     API: {
-      getNotes: async () => notes.map(n => ({ ...n })),
+      getNotes: async () => { getNotesCalls++; return notes.map(n => ({ ...n })); },
+      reorderNotes: async ids => { reorders.push(ids); if (reorder) return reorder(ids); return true; },
       updateNote: async n => { calls.push(n); return updateNote(n); },
       createNote: async () => { throw new Error('unused'); },
       deleteNote: async () => ({ success: true }),
@@ -49,7 +54,7 @@ function setup({ updateNote, notes }) {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(SRC, 'views', 'notes.js'), 'utf8'), ctx);
-  return { ctx, els, calls, NotesView: ctx.window.NotesView };
+  return { ctx, els, calls, reorders, alerts, docHandlers, getNotesCalls: () => getNotesCalls, NotesView: ctx.window.NotesView };
 }
 
 const baseNotes = [{ id: 1, title: 'כותרת', content: 'תוכן', created_at: 'x', updated_at: 'x' }];
@@ -160,4 +165,108 @@ test('clear מנקה שדות ומצב', async () => {
   assert.strictEqual(env.els['note-title'].value, '');
   assert.strictEqual(await env.NotesView.flush(), true);          // אין מה לשמור אחרי ניקוי
   assert.strictEqual(env.calls.length, 0);
+});
+
+
+// ── סדר ידני ─────────────────────────────────────────────────
+
+const three = [
+  { id: 1, title: 'א', content: 'a', created_at: 'x', updated_at: 'x' },
+  { id: 2, title: 'ב', content: 'b', created_at: 'x', updated_at: 'x' },
+  { id: 3, title: 'ג', content: 'c', created_at: 'x', updated_at: 'x' },
+];
+const click = el => el.fire('click', { stopPropagation() {} });
+const tick  = () => new Promise(r => setTimeout(r, 0));
+// הכפתורים של הרינדור האחרון (n פתקים)
+const latest = (items, title, n) => items.filter(i => i.title === title).slice(-n);
+
+async function loaded(opts) {
+  const env = setup(opts);
+  const items = [];
+  env.ctx.document.createElement = () => { const e = el(); items.push(e); return e; };
+  await env.NotesView.load();
+  return { env, items };
+}
+
+test('▲▼: הזזה מעדכנת את ה-backend ברשימה המלאה לפי הסדר החדש', async () => {
+  const { env, items } = await loaded({ notes: three, updateNote: async n => n });
+  const ups = latest(items, 'העלה', 3), downs = latest(items, 'הורד', 3);
+  assert.strictEqual(ups[0].disabled, true,  'הראשון לא ניתן להעלאה');
+  assert.strictEqual(downs[2].disabled, true, 'האחרון לא ניתן להורדה');
+
+  click(downs[0]);                         // א למטה → ב, א, ג
+  await tick();
+  assert.deepStrictEqual(env.reorders.at(-1), [2, 1, 3]);
+
+  click(latest(items, 'העלה', 3)[2]);      // ג למעלה → ב, ג, א
+  await tick();
+  assert.deepStrictEqual(env.reorders.at(-1), [2, 3, 1]);
+  assert.strictEqual(env.reorders.length, 2);
+  env.NotesView.clear();
+});
+
+test('▲▼: לחיצה על כפתור מושבת (קצה הרשימה) לא שולחת כלום', async () => {
+  const { env, items } = await loaded({ notes: three, updateNote: async n => n });
+  click(latest(items, 'העלה', 3)[0]);
+  click(latest(items, 'הורד', 3)[2]);
+  await tick();
+  assert.strictEqual(env.reorders.length, 0);
+  env.NotesView.clear();
+});
+
+test('עריכת פתק לא מזיזה אותו ברשימה', async () => {
+  const server = three.map(n => ({ ...n }));
+  const { env, items } = await loaded({
+    notes: server,
+    updateNote: async n => ({ ...server[1], title: n.title, content: n.content, updated_at: 'y' }),
+  });
+  const firstRender = items.filter((_, i) => i % 5 === 0).slice(0, 3);   // ה-div של כל פתק
+  click(firstRender[1]);                                                  // פותחים את ב
+  await tick();
+  env.els['note-content'].value = 'ב ערוך';
+  env.els['note-content'].fire('input');
+  await env.NotesView.flush();
+  assert.strictEqual(env.calls.length, 1);
+
+  click(latest(items, 'הורד', 3)[0]);       // א למטה. אם ב היה קופץ לראש — הסדר היה אחר
+  await tick();
+  assert.deepStrictEqual(env.reorders.at(-1), [2, 1, 3]);
+  env.NotesView.clear();
+});
+
+test('כשל בשמירת סדר: מוצגת שגיאה והרשימה נטענת מחדש מה-backend', async () => {
+  const { env, items } = await loaded({
+    notes: three, updateNote: async n => n,
+    reorder: async () => { throw 'רשימת הפתקים אינה תואמת'; },
+  });
+  const origError = console.error; console.error = () => {};
+  try {
+    const before = env.getNotesCalls();
+    click(latest(items, 'הורד', 3)[0]);
+    await tick(); await tick();
+    assert.strictEqual(env.alerts.length, 1);
+    assert.match(env.alerts[0], /סדר הרשימות/);
+    assert.strictEqual(env.getNotesCalls(), before + 1, 'צריך סנכרון מחדש');
+  } finally { console.error = origError; }
+  env.NotesView.clear();
+});
+
+test('Alt+חץ מזיז את הפתק הפתוח', async () => {
+  const { env, items } = await loaded({ notes: three, updateNote: async n => n });
+  const firstRender = items.filter((_, i) => i % 5 === 0).slice(0, 3);
+  click(firstRender[0]);                                                  // פותחים את א
+  await tick();
+  const handlers = env.docHandlers.keydown;
+  let prevented = false;
+  handlers.forEach(h => h({ altKey: true, key: 'ArrowDown', preventDefault() { prevented = true; } }));
+  await tick();
+  assert.strictEqual(prevented, true);
+  assert.deepStrictEqual(env.reorders.at(-1), [2, 1, 3]);
+
+  // בלי Alt — לא קורה כלום
+  const n = env.reorders.length;
+  handlers.forEach(h => h({ altKey: false, key: 'ArrowDown', preventDefault() {} }));
+  await tick();
+  assert.strictEqual(env.reorders.length, n);
+  env.NotesView.clear();
 });

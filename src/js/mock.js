@@ -1,4 +1,4 @@
-// mock.js v3 — לדפדפן בלבד (בלי Tauri). נטען לפי דרישה מ-api.js.
+// mock.js v4 — לדפדפן בלבד (בלי Tauri). נטען לפי דרישה מ-api.js.
 //
 // המטרה: להתנהג כמו ה-backend האמיתי (vault.rs), כדי שלא יתרחק שוב:
 //  • שמות הארגומנטים מאומתים מול הרשימה שלמטה — ארגומנט שגוי נכשל כמו ב-Tauri
@@ -68,7 +68,7 @@
     DB.set('entry_seq', 4);
     DB.set('notes', [
       { id: 1, title: 'תובנות', content: 'כשאני ישן טוב — כל היום טוב יותר.',
-        created_at: now(), updated_at: now() },
+        position: 1, created_at: now(), updated_at: now() },
     ]);
     DB.set('note_seq', 2);
   }
@@ -83,7 +83,7 @@
     create_entry: ['entry', 'createdAt', 'day'], update_entry: ['entry'],
     delete_entry: ['id'], search_entries: ['params'],
     get_notes: [], get_note: ['id'], create_note: ['note'],
-    update_note: ['note'], delete_note: ['id'],
+    update_note: ['note'], delete_note: ['id'], reorder_notes: ['ids'],
   };
   const OPTIONAL = { create_entry: ['createdAt', 'day'] };
 
@@ -245,7 +245,7 @@
       await delay();
       if (!unlocked) return err('האפליקציה נעולה');
       return [...(DB.get('notes') || [])].sort(
-        (a, b) => a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : b.id - a.id
+        (a, b) => ((a.position ?? 0) - (b.position ?? 0)) || (b.id - a.id)
       );
     },
 
@@ -265,7 +265,9 @@
       const notes = DB.get('notes') || [];
       const id    = DB.get('note_seq') || 1;
       const ts    = now();
-      const newNote = { id, title: note.title, content: note.content, created_at: ts, updated_at: ts };
+      // חדש למעלה: position קטן מכל הקיימים (כמו ב-Rust)
+      const position = notes.reduce((min, n) => Math.min(min, n.position ?? 0), 1) - 1;
+      const newNote = { id, title: note.title, content: note.content, position, created_at: ts, updated_at: ts };
       notes.push(newNote);
       DB.set('notes', notes);
       DB.set('note_seq', id + 1);
@@ -283,6 +285,22 @@
       notes[idx] = { ...notes[idx], title: note.title, content: note.content, updated_at: now() };
       DB.set('notes', notes);
       return notes[idx];
+    },
+
+    // ids חייב להיות בדיוק קבוצת הפתקים הקיימים (בלי חסרים/כפולים/לא-קיימים)
+    reorder_notes: async ({ ids }) => {
+      await delay();
+      if (!unlocked) return err('האפליקציה נעולה');
+      if (!Array.isArray(ids) || !ids.every(Number.isInteger)) return err('invalid args: ids');
+      const notes = DB.get('notes') || [];
+      const have  = notes.map(n => n.id).sort((a, b) => a - b);
+      const want  = [...ids].sort((a, b) => a - b);
+      if (have.length !== want.length || have.some((v, i) => v !== want[i])) {
+        return err('רשימת הפתקים אינה תואמת את הקיימים — הסדר לא עודכן');
+      }
+      ids.forEach((id, i) => { notes.find(n => n.id === id).position = i + 1; });
+      DB.set('notes', notes);
+      return true;
     },
 
     delete_note: async ({ id }) => {

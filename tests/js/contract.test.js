@@ -69,6 +69,7 @@ test('כל פקודות ה-API עוברות את אימות הארגומנטים
   await API.getNotes();
   await API.getNote(n.id);
   await API.updateNote({ id: n.id, title: 't2', content: 'c2' });
+  await API.reorderNotes((await API.getNotes()).map(x => x.id));
   await API.deleteNote(n.id);
   await API.changePassword('demo', 'demo2');
   await API.lock();
@@ -152,4 +153,33 @@ test('חיפוש: טווח תאריכים לפי day, טון בצד ה-backend, 
   assert.strictEqual(await n({ tone: 'negative' }), 1);
   assert.strictEqual(await n({ query: 'עבודה' }), 1);
   assert.strictEqual(await n({ dateFrom: '2024-02-01', tone: 'positive' }), 0);
+});
+
+
+test('פתקים: חדש למעלה, סידור ידני נשמר, עריכה לא מזיזה, ורשימה לא תואמת נדחית', async () => {
+  const API = freshApp('?fresh=1');
+  await API.unlock('p');
+  const a = (await API.createNote({ title: 'א', content: '1' })).id;
+  const b = (await API.createNote({ title: 'ב', content: '2' })).id;
+  const c = (await API.createNote({ title: 'ג', content: '3' })).id;
+  // Array.from: מערכים שנוצרו בתוך ה-vm הם מ-realm אחר ולא עוברים deepStrictEqual
+  const ids = async () => Array.from((await API.getNotes()).map(n => n.id));
+  assert.deepStrictEqual(await ids(), [c, b, a]);
+
+  await API.reorderNotes([a, c, b]);
+  assert.deepStrictEqual(await ids(), [a, c, b]);
+
+  await API.updateNote({ id: b, title: 'ב2', content: 'x' });
+  assert.deepStrictEqual(await ids(), [a, c, b]);          // עריכה לא מזיזה
+
+  const d = (await API.createNote({ title: 'ד', content: '4' })).id;
+  assert.deepStrictEqual(await ids(), [d, a, c, b]);       // חדש למעלה גם אחרי סידור
+
+  await rejects(API.reorderNotes([a, c]), /אינה תואמת/);           // חסר
+  await rejects(API.reorderNotes([a, c, b, b, d]), /אינה תואמת/);  // כפול
+  await rejects(API.reorderNotes([a, c, b, 999]), /אינה תואמת/);   // לא קיים
+  assert.deepStrictEqual(await ids(), [d, a, c, b]);        // לא השתנה
+
+  await API.lock();
+  await rejects(API.reorderNotes([a]), /נעולה/);
 });

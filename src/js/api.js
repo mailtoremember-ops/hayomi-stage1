@@ -1,4 +1,4 @@
-// api.js v3
+// api.js v4
 // שכבת הגישה ל-backend. בדפדפן (בלי Tauri) טוענת את mock.js לפי דרישה —
 // בהפצה mock.js לא נטען בכלל.
 const isTauri = typeof window.__TAURI__ !== 'undefined';
@@ -48,6 +48,8 @@ const API = {
   createNote:     (note)                     => invoke('create_note',{ note }),
   updateNote:     (note)                     => invoke('update_note',{ note }),
   deleteNote:     (id)                       => invoke('delete_note',{ id }),
+  // ids = כל הפתקים הקיימים, מלמעלה למטה
+  reorderNotes:   (ids)                      => invoke('reorder_notes',{ ids }),
 };
 
 window.API = API;

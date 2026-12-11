@@ -1,4 +1,4 @@
-// commands.rs v4
+// commands.rs v5
 // שכבה דקה: כל פקודה נועלת את הכספת (mutex אחד לכל הפעולות), וקוראת ל-Vault.
 // mutex יחיד = אין מצב שפקודה מקבילה משתמשת במצב ישן באמצע שינוי סיסמה.
 
@@ -143,6 +143,14 @@ pub fn create_note(state: State<AppState>, note: NewNote) -> Cmd<Note> {
 pub fn update_note(state: State<AppState>, note: UpdateNote) -> Cmd<Note> {
     let v = lock_vault(&state)?;
     Ok(v.update_note(&note)?)
+}
+
+/// ids = כל הפתקים הקיימים, מלמעלה למטה
+#[tauri::command]
+pub fn reorder_notes(state: State<AppState>, ids: Vec<i64>) -> Cmd<bool> {
+    let v = lock_vault(&state)?;
+    v.reorder_notes(&ids)?;
+    Ok(true)
 }
 
 #[tauri::command]

@@ -1,4 +1,4 @@
-// main.rs v4
+// main.rs v5
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
@@ -52,6 +52,7 @@ fn main() {
             commands::get_note,
             commands::create_note,
             commands::update_note,
+            commands::reorder_notes,
             commands::delete_note,
         ])
         .run(tauri::generate_context!())
