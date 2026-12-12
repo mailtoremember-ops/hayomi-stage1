@@ -8,21 +8,15 @@ const vm     = require('vm');
 
 const SRC = path.join(__dirname, '..', '..', 'src', 'js');
 
-function el() {
-  const handlers = {};
-  const classes = new Set();
-  return {
-    value: '', textContent: '', innerHTML: '', style: {}, dataset: {}, title: '',
-    classList: {
-      add: c => classes.add(c), remove: c => classes.delete(c),
-      toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
-      contains: c => classes.has(c),
-    },
-    addEventListener: (ev, fn) => { (handlers[ev] = handlers[ev] || []).push(fn); },
-    fire: (ev, arg) => (handlers[ev] || []).forEach(fn => fn(arg || {})),
-    appendChild() {}, append() {}, focus() {}, select() {},
-    querySelectorAll: () => [],
-  };
+const { el } = require('./fakedom');
+
+// העורך יוצר את אזור הכתיבה דרך document.createElement; מאתרים אותו ואת פריטי הרשימה לפי className
+const areaOf    = items => items.find(i => i.className === 'rte-area');
+const noteItems = items => items.filter(i => String(i.className).startsWith('note-list-item'));
+function type(items, html) {                 // "הקלדה": משנים את ה-DOM של העורך ומפעילים input
+  const a = areaOf(items);
+  a.innerHTML = html;
+  a.fire('input');
 }
 
 function setup({ updateNote, notes, reorder }) {
@@ -40,6 +34,9 @@ function setup({ updateNote, notes, reorder }) {
       querySelector: () => el(),
       createElement: () => el(),
       addEventListener: (ev, fn) => { (docHandlers[ev] = docHandlers[ev] || []).push(fn); },
+      execCommand: () => true,
+      queryCommandState: () => false,
+      activeElement: null,
     },
     confirmDialog: async () => true,
     alert: m => alerts.push(m),
@@ -53,7 +50,9 @@ function setup({ updateNote, notes, reorder }) {
   };
   ctx.window = ctx;
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(SRC, 'views', 'notes.js'), 'utf8'), ctx);
+  // העורך (editor.js) תלוי במנקה (sanitize.js) — טוענים את שניהם לפני notes.js
+  ['sanitize.js', 'editor.js', path.join('views', 'notes.js')].forEach(f =>
+    vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f }));
   return { ctx, els, calls, reorders, alerts, docHandlers, getNotesCalls: () => getNotesCalls, NotesView: ctx.window.NotesView };
 }
 
@@ -78,17 +77,13 @@ test('הקלדה בזמן שמירה לא נחשבת "נקייה" — ונשמר
   const items = [];
   env.ctx.document.createElement = () => { const e = el(); items.push(e); return e; };
   await env.NotesView.load();
-  // הפריט הראשון שנוצר ב-renderList הוא ה-div של הפתק (item); לוחצים עליו
-  const item = items.find(i => i.fire && true); // ה-div הראשון
-  await item.fire('click');
+  await noteItems(items)[0].fire('click');
   await new Promise(r => setTimeout(r, 0));
 
-  env.els['note-content'].value = 'v1';
-  env.els['note-content'].fire('input');
+  type(items, 'v1');
   const saving = env.NotesView.flush();                // מתחילה שמירה של v1 (תקועה על gate)
   await new Promise(r => setTimeout(r, 0));
-  env.els['note-content'].value = 'v1+v2';             // הקלדה בזמן השמירה
-  env.els['note-content'].fire('input');
+  type(items, 'v1+v2');
   release();
   await saving;
 
@@ -115,10 +110,9 @@ test('כשל בשמירה: flush מחזיר false והשינוי נשאר תלו
   const origError = console.error; console.error = () => {};
   try {
     await env.NotesView.load();
-    await items[0].fire('click');
+    await noteItems(items)[0].fire('click');
     await new Promise(r => setTimeout(r, 0));
-    env.els['note-content'].value = 'חשוב';
-    env.els['note-content'].fire('input');
+    type(items, 'חשוב');
     assert.strictEqual(await env.NotesView.flush(), false);
     assert.match(env.els['save-indicator'].textContent, /נכשלה/);
     fail = false;
@@ -141,14 +135,13 @@ test('טעינה מחדש (מעבר טאב) שומרת שינויים תלויי
   const items = [];
   env.ctx.document.createElement = () => { const e = el(); items.push(e); return e; };
   await env.NotesView.load();
-  await items[0].fire('click');
+  await noteItems(items)[0].fire('click');
   await new Promise(r => setTimeout(r, 0));
 
-  env.els['note-content'].value = 'הוקלד ולא נשמר עדיין';
-  env.els['note-content'].fire('input');
+  type(items, 'הוקלד ולא נשמר עדיין');
   await env.NotesView.load();                                    // כמו מעבר טאב מהיר
   assert.strictEqual(server[0].content, 'הוקלד ולא נשמר עדיין');
-  assert.strictEqual(env.els['note-content'].value, 'הוקלד ולא נשמר עדיין');
+  assert.strictEqual(areaOf(items).innerHTML, '<div>הוקלד ולא נשמר עדיין</div>');
   env.NotesView.clear();
 });
 
@@ -157,11 +150,11 @@ test('clear מנקה שדות ומצב', async () => {
   const items = [];
   env.ctx.document.createElement = () => { const e = el(); items.push(e); return e; };
   await env.NotesView.load();
-  await items[0].fire('click');
+  await noteItems(items)[0].fire('click');
   await new Promise(r => setTimeout(r, 0));
-  assert.strictEqual(env.els['note-content'].value, 'תוכן');
+  assert.strictEqual(areaOf(items).innerHTML, '<div>תוכן</div>');
   env.NotesView.clear();
-  assert.strictEqual(env.els['note-content'].value, '');
+  assert.strictEqual(areaOf(items).innerHTML, '');
   assert.strictEqual(env.els['note-title'].value, '');
   assert.strictEqual(await env.NotesView.flush(), true);          // אין מה לשמור אחרי ניקוי
   assert.strictEqual(env.calls.length, 0);
@@ -220,11 +213,10 @@ test('עריכת פתק לא מזיזה אותו ברשימה', async () => {
     notes: server,
     updateNote: async n => ({ ...server[1], title: n.title, content: n.content, updated_at: 'y' }),
   });
-  const firstRender = items.filter((_, i) => i % 5 === 0).slice(0, 3);   // ה-div של כל פתק
+  const firstRender = noteItems(items).slice(0, 3);   // ה-div של כל פתק
   click(firstRender[1]);                                                  // פותחים את ב
   await tick();
-  env.els['note-content'].value = 'ב ערוך';
-  env.els['note-content'].fire('input');
+  type(items, 'ב ערוך');
   await env.NotesView.flush();
   assert.strictEqual(env.calls.length, 1);
 
@@ -253,7 +245,7 @@ test('כשל בשמירת סדר: מוצגת שגיאה והרשימה נטענ�
 
 test('Alt+חץ מזיז את הפתק הפתוח', async () => {
   const { env, items } = await loaded({ notes: three, updateNote: async n => n });
-  const firstRender = items.filter((_, i) => i % 5 === 0).slice(0, 3);
+  const firstRender = noteItems(items).slice(0, 3);
   click(firstRender[0]);                                                  // פותחים את א
   await tick();
   const handlers = env.docHandlers.keydown;
@@ -268,5 +260,52 @@ test('Alt+חץ מזיז את הפתק הפתוח', async () => {
   handlers.forEach(h => h({ altKey: false, key: 'ArrowDown', preventDefault() {} }));
   await tick();
   assert.strictEqual(env.reorders.length, n);
+  env.NotesView.clear();
+});
+
+// ── טקסט מעוצב בפתקים ────────────────────────────────────────
+
+test('פתק מעוצב נשמר עם html מנוקה וטקסט רגיל לחיפוש; בלי עיצוב — html הוא null', async () => {
+  const { env, items } = await loaded({
+    notes: three, updateNote: async n => ({ ...three[0], title: n.title, content: n.content, html: n.html }),
+  });
+  await click(noteItems(items)[0]);
+  await tick();
+
+  type(items, '<div>טקסט <b>מודגש</b> <font size="5">גדול</font></div><ul><li>א</li></ul>');
+  await env.NotesView.flush();
+  const saved = env.calls.at(-1);
+  assert.strictEqual(saved.html, '<div>טקסט <b>מודגש</b> <big>גדול</big></div><ul><li>א</li></ul>');
+  assert.strictEqual(saved.content, 'טקסט מודגש גדול\n• א');
+
+  type(items, '<div>רק טקסט</div><div>ושורה שנייה</div>');
+  await env.NotesView.flush();
+  const plain = env.calls.at(-1);
+  assert.strictEqual(plain.html, null);
+  assert.strictEqual(plain.content, 'רק טקסט\nושורה שנייה');
+  env.NotesView.clear();
+});
+
+test('פתק שנטען עם html מוצג מנוקה (גם אם ה-html השמור עוין)', async () => {
+  const hostile = [{
+    id: 1, title: 'x', content: 'c', created_at: 'x', updated_at: 'x',
+    html: '<div><b>בסדר</b><img src=x onerror=alert(1)><script>alert(2)</script></div>',
+  }];
+  const { env, items } = await loaded({ notes: hostile, updateNote: async n => n });
+  await click(noteItems(items)[0]);
+  await tick();
+  assert.strictEqual(areaOf(items).innerHTML, '<div><b>בסדר</b></div>');
+  env.NotesView.clear();
+});
+
+test('פתק ישן בלי html נפתח כטקסט רגיל, עם שורות', async () => {
+  const legacy = [{ id: 1, title: 'ישן', content: 'שורה 1\n\nשורה 3', created_at: 'x', updated_at: 'x' }];
+  const { env, items } = await loaded({ notes: legacy, updateNote: async n => n });
+  await click(noteItems(items)[0]);
+  await tick();
+  assert.strictEqual(areaOf(items).innerHTML, '<div>שורה 1</div><div><br></div><div>שורה 3</div>');
+  // פתיחה בלבד לא יוצרת שמירה
+  assert.strictEqual(await env.NotesView.flush(), true);
+  assert.strictEqual(env.calls.length, 0);
   env.NotesView.clear();
 });

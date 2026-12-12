@@ -1,4 +1,4 @@
-// vault.rs v2
+// vault.rs v3
 // כל הלוגיקה של האחסון והמפתחות, ללא תלות ב-Tauri — כדי שאפשר לבדוק אותה ישירות.
 //
 // מבנה:
@@ -257,6 +257,7 @@ impl Vault {
     ) -> Result<Entry, VaultError> {
         let key = self.key()?;
         validate_rating(new.rating)?;
+        validate_html(&new.html)?;
 
         let created = match created_at {
             Some(ts) => normalize_ts(ts)?,
@@ -275,6 +276,7 @@ impl Vault {
             Purpose::Entry,
             &EntryPayload {
                 content: new.content.clone(),
+                html: new.html.clone(),
                 tone: new.tone,
                 rating: new.rating,
                 category: new.category.clone(),
@@ -316,12 +318,14 @@ impl Vault {
     pub fn update_entry(&self, upd: &UpdateEntry) -> Result<Entry, VaultError> {
         let key = self.key()?;
         validate_rating(upd.rating)?;
+        validate_html(&upd.html)?;
 
         let payload = seal(
             key,
             Purpose::Entry,
             &EntryPayload {
                 content: upd.content.clone(),
+                html: upd.html.clone(),
                 tone: upd.tone,
                 rating: upd.rating,
                 category: upd.category.clone(),
@@ -400,10 +404,15 @@ impl Vault {
 
     pub fn create_note(&self, new: &NewNote) -> Result<Note, VaultError> {
         let key = self.key()?;
+        validate_html(&new.html)?;
         let payload = seal(
             key,
             Purpose::Note,
-            &NotePayload { title: new.title.clone(), content: new.content.clone() },
+            &NotePayload {
+                title: new.title.clone(),
+                content: new.content.clone(),
+                html: new.html.clone(),
+            },
         )?;
         let now = self.now_ts()?;
         self.conn.execute(
@@ -432,10 +441,15 @@ impl Vault {
 
     pub fn update_note(&self, upd: &UpdateNote) -> Result<Note, VaultError> {
         let key = self.key()?;
+        validate_html(&upd.html)?;
         let payload = seal(
             key,
             Purpose::Note,
-            &NotePayload { title: upd.title.clone(), content: upd.content.clone() },
+            &NotePayload {
+                title: upd.title.clone(),
+                content: upd.content.clone(),
+                html: upd.html.clone(),
+            },
         )?;
         let now = self.now_ts()?;
         let changed = self.conn.execute(
@@ -505,7 +519,14 @@ impl Vault {
         for row in rows {
             let (id, created_at, updated_at, blob) = row?;
             let p: NotePayload = open_json(key, Purpose::Note, &blob)?;
-            out.push(Note { id, title: p.title, content: p.content, created_at, updated_at });
+            out.push(Note {
+                id,
+                title: p.title,
+                content: p.content,
+                html: p.html,
+                created_at,
+                updated_at,
+            });
         }
         Ok(out)
     }
@@ -640,6 +661,7 @@ fn decode_entry(key: &Key32, raw: RawEntry) -> Result<Entry, VaultError> {
         id: raw.id,
         day: raw.day,
         content: p.content,
+        html: p.html,
         tone: p.tone,
         rating: p.rating,
         category: p.category,
@@ -659,6 +681,18 @@ fn check_password(p: &str) -> Result<(), VaultError> {
         Err(VaultError::InvalidInput("הסיסמה ריקה".into()))
     } else {
         Ok(())
+    }
+}
+
+/// ה-HTML המנוקה נוצר ונבדק בצד ה-JS (sanitize.js); כאן רק הגנה מגודל חריג.
+const MAX_HTML_LEN: usize = 2_000_000;
+
+fn validate_html(h: &Option<String>) -> Result<(), VaultError> {
+    match h {
+        Some(s) if s.len() > MAX_HTML_LEN => {
+            Err(VaultError::InvalidInput("התוכן גדול מדי".into()))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -757,7 +791,7 @@ mod tests {
     }
 
     fn ne(content: &str) -> NewEntry {
-        NewEntry { content: content.into(), tone: None, rating: None, category: None }
+        NewEntry { content: content.into(), tone: None, rating: None, category: None, html: None }
     }
 
     fn full_entry(content: &str, tone: Tone, rating: i64, cat: &str) -> NewEntry {
@@ -765,8 +799,7 @@ mod tests {
             content: content.into(),
             tone: Some(tone),
             rating: Some(rating),
-            category: Some(cat.into()),
-        }
+            category: Some(cat.into()), html: None }
     }
 
     // ── אתחול ופתיחה ────────────────────────────────────────
@@ -814,7 +847,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut v = fresh(dir.path(), "pw");
         let e = v.create_entry(&ne("a"), None, None).unwrap();
-        let n = v.create_note(&NewNote { title: "t".into(), content: "c".into() }).unwrap();
+        let n = v.create_note(&NewNote { title: "t".into(), content: "c".into(), html: None }).unwrap();
         v.lock();
 
         assert!(matches!(v.get_entries(), Err(VaultError::Locked)));
@@ -840,7 +873,7 @@ mod tests {
                 Some("2024-03-05"),
             )
             .unwrap();
-            v.create_note(&NewNote { title: "כותרת".into(), content: "גוף הפתק".into() })
+            v.create_note(&NewNote { title: "כותרת".into(), content: "גוף הפתק".into(), html: None })
                 .unwrap();
         } // הכספת נסגרת כאן
 
@@ -877,7 +910,7 @@ mod tests {
                 None,
             )
             .unwrap();
-            v.create_note(&NewNote { title: "כותרת-סודית".into(), content: "תוכן-סודי".into() })
+            v.create_note(&NewNote { title: "כותרת-סודית".into(), content: "תוכן-סודי".into(), html: None })
                 .unwrap();
             // מכריחים כתיבה מה-WAL לקובץ הראשי
             v.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
@@ -901,7 +934,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let v = fresh(dir.path(), "pw");
         let e = v.create_entry(&ne("רשומה"), None, None).unwrap();
-        let n = v.create_note(&NewNote { title: "פתק".into(), content: "x".into() }).unwrap();
+        let n = v.create_note(&NewNote { title: "פתק".into(), content: "x".into(), html: None }).unwrap();
 
         let note_blob: Vec<u8> = v
             .conn
@@ -938,7 +971,7 @@ mod tests {
         {
             let mut v = fresh(dir.path(), "A");
             v.create_entry(&full_entry("לפני", Tone::Neutral, 5, "x"), None, None).unwrap();
-            v.create_note(&NewNote { title: "פתק".into(), content: "תוכן".into() }).unwrap();
+            v.create_note(&NewNote { title: "פתק".into(), content: "תוכן".into(), html: None }).unwrap();
             v.change_password("A", "B").unwrap();
             // עובדים ישר אחרי השינוי, באותה הפעלה
             v.create_entry(&ne("אחרי B"), None, None).unwrap();
@@ -1149,7 +1182,7 @@ mod tests {
             .unwrap();
         std::thread::sleep(Duration::from_millis(5));
         let u = v
-            .update_entry(&UpdateEntry { id: e.id, content: "אחרי".into(), tone: None, rating: None, category: None })
+            .update_entry(&UpdateEntry { id: e.id, content: "אחרי".into(), tone: None, rating: None, category: None, html: None })
             .unwrap();
         assert_eq!(u.content, "אחרי");
         assert_eq!(u.tone, None);
@@ -1160,7 +1193,7 @@ mod tests {
         assert!(u.updated_at > u.created_at);
 
         assert!(matches!(
-            v.update_entry(&UpdateEntry { id: 9999, content: "x".into(), tone: None, rating: None, category: None }),
+            v.update_entry(&UpdateEntry { id: 9999, content: "x".into(), tone: None, rating: None, category: None, html: None }),
             Err(VaultError::NotFound)
         ));
 
@@ -1236,19 +1269,19 @@ mod tests {
     fn notes_crud_and_order() {
         let dir = tempfile::tempdir().unwrap();
         let v = fresh(dir.path(), "pw");
-        let n1 = v.create_note(&NewNote { title: "א".into(), content: "1".into() }).unwrap();
+        let n1 = v.create_note(&NewNote { title: "א".into(), content: "1".into(), html: None }).unwrap();
         std::thread::sleep(Duration::from_millis(20));
-        let n2 = v.create_note(&NewNote { title: "ב".into(), content: "2".into() }).unwrap();
+        let n2 = v.create_note(&NewNote { title: "ב".into(), content: "2".into(), html: None }).unwrap();
         assert_eq!(v.get_notes().unwrap()[0].id, n2.id); // חדש למעלה
 
         std::thread::sleep(Duration::from_millis(20));
-        let up = v.update_note(&UpdateNote { id: n1.id, title: "א2".into(), content: "11".into() }).unwrap();
+        let up = v.update_note(&UpdateNote { id: n1.id, title: "א2".into(), content: "11".into(), html: None }).unwrap();
         assert_eq!(up.title, "א2");
         // עריכה לא משנה סדר
         assert_eq!(v.get_notes().unwrap()[0].id, n2.id);
 
         assert!(matches!(
-            v.update_note(&UpdateNote { id: 777, title: "".into(), content: "".into() }),
+            v.update_note(&UpdateNote { id: 777, title: "".into(), content: "".into(), html: None }),
             Err(VaultError::NotFound)
         ));
         v.delete_note(n1.id).unwrap();
@@ -1258,7 +1291,7 @@ mod tests {
     // ── סדר ידני של פתקים ───────────────────────────────────
 
     fn note(v: &Vault, title: &str) -> i64 {
-        v.create_note(&NewNote { title: title.into(), content: "c".into() }).unwrap().id
+        v.create_note(&NewNote { title: title.into(), content: "c".into(), html: None }).unwrap().id
     }
     fn order(v: &Vault) -> Vec<i64> {
         v.get_notes().unwrap().into_iter().map(|n| n.id).collect()
@@ -1289,7 +1322,7 @@ mod tests {
             assert_eq!(order(&v), vec![a, c, b]);
 
             // עריכה לא מזיזה
-            v.update_note(&UpdateNote { id: b, title: "ב2".into(), content: "x".into() }).unwrap();
+            v.update_note(&UpdateNote { id: b, title: "ב2".into(), content: "x".into(), html: None }).unwrap();
             assert_eq!(order(&v), vec![a, c, b]);
         }
         let mut v = new_vault(dir.path());
@@ -1346,8 +1379,8 @@ mod tests {
     fn reorder_does_not_break_note_contents() {
         let dir = tempfile::tempdir().unwrap();
         let v = fresh(dir.path(), "pw");
-        let a = v.create_note(&NewNote { title: "כותרת א".into(), content: "תוכן א".into() }).unwrap().id;
-        let b = v.create_note(&NewNote { title: "כותרת ב".into(), content: "תוכן ב".into() }).unwrap().id;
+        let a = v.create_note(&NewNote { title: "כותרת א".into(), content: "תוכן א".into(), html: None }).unwrap().id;
+        let b = v.create_note(&NewNote { title: "כותרת ב".into(), content: "תוכן ב".into(), html: None }).unwrap().id;
         v.reorder_notes(&[a, b]).unwrap();
         let notes = v.get_notes().unwrap();
         assert_eq!(notes[0].title, "כותרת א");
@@ -1403,6 +1436,145 @@ mod tests {
         assert_eq!(ranks(&v).last().unwrap(), &(2, 10));
     }
 
+    // ── טקסט מעוצב (html) ───────────────────────────────────
+
+    #[test]
+    fn html_roundtrips_for_entries_and_notes_and_survives_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let v = fresh(dir.path(), "pw");
+            let mut e = ne("היום הלכתי לים");
+            e.html = Some("<div>היום <b>הלכתי</b> לים</div>".into());
+            let created = v.create_entry(&e, None, None).unwrap();
+            assert_eq!(created.html.as_deref(), Some("<div>היום <b>הלכתי</b> לים</div>"));
+
+            let n = v
+                .create_note(&NewNote {
+                    title: "כותרת".into(),
+                    content: "• א\n• ב".into(),
+                    html: Some("<ul><li>א</li><li><b>ב</b></li></ul>".into()),
+                })
+                .unwrap();
+            assert!(n.html.as_deref().unwrap().contains("<ul>"));
+        }
+        let mut v = new_vault(dir.path());
+        v.unlock("pw").unwrap();
+        let e = &v.get_entries().unwrap()[0];
+        assert_eq!(e.content, "היום הלכתי לים");
+        assert_eq!(e.html.as_deref(), Some("<div>היום <b>הלכתי</b> לים</div>"));
+        assert_eq!(v.get_notes().unwrap()[0].html.as_deref(), Some("<ul><li>א</li><li><b>ב</b></li></ul>"));
+    }
+
+    #[test]
+    fn update_can_add_and_remove_html() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = fresh(dir.path(), "pw");
+        let e = v.create_entry(&ne("פשוט"), None, None).unwrap();
+        assert_eq!(e.html, None);
+        let u = v
+            .update_entry(&UpdateEntry {
+                id: e.id, content: "מודגש".into(), html: Some("<div><b>מודגש</b></div>".into()),
+                tone: None, rating: None, category: None,
+            })
+            .unwrap();
+        assert_eq!(u.html.as_deref(), Some("<div><b>מודגש</b></div>"));
+        let u = v
+            .update_entry(&UpdateEntry {
+                id: e.id, content: "שוב פשוט".into(), html: None, tone: None, rating: None, category: None,
+            })
+            .unwrap();
+        assert_eq!(u.html, None);
+    }
+
+    /// חיפוש עובד על הטקסט הרגיל (content) בלבד — סימוני העיצוב לא משבשים אותו
+    #[test]
+    fn search_uses_plain_text_not_markup() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = fresh(dir.path(), "pw");
+        let mut e = ne("היום הלכתי לים");
+        e.html = Some("<div>היום <b>הלכתי</b> לים</div>".into());
+        v.create_entry(&e, None, None).unwrap();
+
+        let q = |s: &str| {
+            v.search_entries(&SearchParams { query: Some(s.into()), ..Default::default() }).unwrap().len()
+        };
+        assert_eq!(q("הלכתי לים"), 1, "טקסט שנמצא בתוך הדגשה חייב להימצא");
+        assert_eq!(q("<b>"), 0, "תגיות העיצוב לא נחשבות טקסט");
+        assert_eq!(q("div"), 0);
+    }
+
+    /// רשומות שנשמרו לפני שהיה html (payload בלי השדה) חייבות להמשיך להיפתח
+    #[test]
+    fn legacy_payloads_without_html_still_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = fresh(dir.path(), "pw");
+        let key = v.key().unwrap();
+        let entry_blob = seal(
+            key,
+            Purpose::Entry,
+            &serde_json::json!({ "content": "ישן", "tone": "positive", "rating": 4, "category": null }),
+        )
+        .unwrap();
+        let note_blob = seal(
+            key,
+            Purpose::Note,
+            &serde_json::json!({ "title": "פתק ישן", "content": "תוכן ישן" }),
+        )
+        .unwrap();
+        v.conn
+            .execute(
+                "INSERT INTO entries (day, created_at, updated_at, payload) VALUES ('2024-01-01', '2024-01-01T10:00:00.000Z', '2024-01-01T10:00:00.000Z', ?1)",
+                params![entry_blob],
+            )
+            .unwrap();
+        v.conn
+            .execute(
+                "INSERT INTO notes (created_at, updated_at, position, payload) VALUES ('2024-01-01T10:00:00.000Z', '2024-01-01T10:00:00.000Z', 1, ?1)",
+                params![note_blob],
+            )
+            .unwrap();
+
+        let e = &v.get_entries().unwrap()[0];
+        assert_eq!(e.content, "ישן");
+        assert_eq!(e.html, None);
+        assert_eq!(e.tone, Some(Tone::Positive));
+        let n = &v.get_notes().unwrap()[0];
+        assert_eq!((n.title.as_str(), n.content.as_str(), n.html.clone()), ("פתק ישן", "תוכן ישן", None));
+    }
+
+    #[test]
+    fn oversized_html_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = fresh(dir.path(), "pw");
+        let mut e = ne("x");
+        e.html = Some("a".repeat(MAX_HTML_LEN + 1));
+        assert!(matches!(v.create_entry(&e, None, None), Err(VaultError::InvalidInput(_))));
+        assert!(matches!(
+            v.create_note(&NewNote { title: "t".into(), content: "c".into(), html: Some("a".repeat(MAX_HTML_LEN + 1)) }),
+            Err(VaultError::InvalidInput(_))
+        ));
+        e.html = Some("a".repeat(MAX_HTML_LEN));
+        assert!(v.create_entry(&e, None, None).is_ok());
+    }
+
+    #[test]
+    fn html_never_appears_in_clear_in_the_database_file() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let v = fresh(dir.path(), "pw");
+            let mut e = ne("טקסט");
+            e.html = Some("<div><b>סוד-מעוצב-ייחודי</b></div>".into());
+            v.create_entry(&e, None, None).unwrap();
+            v.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+        }
+        let mut bytes = std::fs::read(dir.path().join("v.db")).unwrap();
+        if let Ok(wal) = std::fs::read(dir.path().join("v.db-wal")) {
+            bytes.extend(wal);
+        }
+        let needle = "סוד-מעוצב-ייחודי".as_bytes();
+        assert!(!bytes.windows(needle.len()).any(|w| w == needle));
+    }
+
     // ── תקציב מהירות ────────────────────────────────────────
     // ספים נדיבים בכוונה: מכונות CI משותפות ובנייה לא-מותאמת של הקוד שלנו.
     // המטרה — לתפוס רגרסיה של סדרי גודל, לא לשפוט אלפיות שנייה.
@@ -1422,6 +1594,7 @@ mod tests {
                     Purpose::Entry,
                     &EntryPayload {
                         content: format!("רשומה מספר {} עם טקסט כלשהו לבדיקת ביצועים של החיפוש", i),
+                        html: None,
                         tone: Some(Tone::Neutral),
                         rating: Some(5),
                         category: Some("בדיקה".into()),

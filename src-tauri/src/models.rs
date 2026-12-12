@@ -1,4 +1,4 @@
-// models.rs v4
+// models.rs v5
 // מבני הנתונים. מה שנשמר מוצפן (payload) נפרד ממה שמוחזר לממשק.
 
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,10 @@ pub struct Entry {
     pub id: i64,
     /// היום המקומי של הרשומה (YYYY-MM-DD) — שדה גלוי עם אינדקס
     pub day: String,
+    /// טקסט רגיל (משמש לחיפוש, ולתצוגה כשאין html)
     pub content: String,
+    /// HTML מנוקה (הדגשה בלבד) או null כשאין עיצוב
+    pub html: Option<String>,
     pub tone: Option<Tone>,
     pub rating: Option<i64>, // 1–10
     pub category: Option<String>,
@@ -36,6 +39,8 @@ pub struct Entry {
 pub struct EntryPayload {
     pub content: String,
     #[serde(default)]
+    pub html: Option<String>,
+    #[serde(default)]
     pub tone: Option<Tone>,
     #[serde(default)]
     pub rating: Option<i64>,
@@ -46,6 +51,8 @@ pub struct EntryPayload {
 #[derive(Debug, Deserialize)]
 pub struct NewEntry {
     pub content: String,
+    #[serde(default)]
+    pub html: Option<String>,
     pub tone: Option<Tone>,
     pub rating: Option<i64>,
     pub category: Option<String>,
@@ -55,6 +62,8 @@ pub struct NewEntry {
 pub struct UpdateEntry {
     pub id: i64,
     pub content: String,
+    #[serde(default)]
+    pub html: Option<String>,
     pub tone: Option<Tone>,
     pub rating: Option<i64>,
     pub category: Option<String>,
@@ -80,6 +89,7 @@ pub struct Note {
     pub id: i64,
     pub title: String,
     pub content: String,
+    pub html: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -88,12 +98,16 @@ pub struct Note {
 pub struct NotePayload {
     pub title: String,
     pub content: String,
+    #[serde(default)]
+    pub html: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct NewNote {
     pub title: String,
     pub content: String,
+    #[serde(default)]
+    pub html: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,6 +115,8 @@ pub struct UpdateNote {
     pub id: i64,
     pub title: String,
     pub content: String,
+    #[serde(default)]
+    pub html: Option<String>,
 }
 
 // ── תשובות כלליות ────────────────────────────────────────────

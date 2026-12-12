@@ -1,4 +1,4 @@
-// notes.js v5 — auto-save בלבד עם פידבק + סדר ידני לרשימה
+// notes.js v6 — auto-save בלבד עם פידבק + סדר ידני לרשימה
 // תיקונים ביחס לגרסה הקודמת:
 //  • שמירות רצות בטור (לא חופפות), ומה שהוקלד תוך כדי שמירה לא נחשב "נקי"
 //  • flush() — שמירה מיידית של שינויים תלויים לפני נעילה / טעינה מחדש
@@ -14,7 +14,7 @@
   const noteEmpty      = document.getElementById('note-empty');
   const noteEditArea   = document.getElementById('note-edit-area');
   const noteTitleInp   = document.getElementById('note-title');
-  const noteContentInp = document.getElementById('note-content');
+  const noteContentHost = document.getElementById('note-content-host');
   const deleteNoteBtn  = document.getElementById('delete-note-btn');
   const sidebarToggle  = document.getElementById('sidebar-toggle');
   const notesLayout    = document.querySelector('.notes-layout');
@@ -27,17 +27,22 @@
   let isDirty     = false;
   let editVersion = 0;            // עולה בכל הקלדה; מזהה הקלדה שקרתה בזמן שמירה
   let sidebarOpen = true;
+  let noteEditor  = null;         // עורך הטקסט המעוצב (editor.js)
 
   let initialized = false;
   function initOnce() {
     if (initialized) return;
     initialized = true;
 
+    // כל שינוי בתוכן (הקלדה, עיצוב, הדבקה) מסמן את הפתק כמלוכלך
+    noteEditor = window.Editor.create(noteContentHost, {
+      mode: 'note', placeholder: 'כתוב כאן...', onInput: markDirty,
+    });
+
     addNoteBtn.addEventListener('click',    createNote);
     deleteNoteBtn.addEventListener('click', deleteActive);
 
     noteTitleInp.addEventListener('input',   markDirty);
-    noteContentInp.addEventListener('input', markDirty);
 
     sidebarToggle.addEventListener('click', toggleSidebar);
 
@@ -151,7 +156,7 @@
     activeId             = id;
     isDirty              = false;
     noteTitleInp.value   = note.title;
-    noteContentInp.value = note.content;
+    noteEditor.setValue(note);              // html אם יש, אחרת טקסט רגיל
     noteEmpty.classList.add('hidden');
     noteEditArea.classList.remove('hidden');
     noteEditArea.style.display = 'flex';
@@ -159,7 +164,7 @@
       el.classList.toggle('active', parseInt(el.dataset.id, 10) === id)
     );
     hideSaveIndicator();
-    noteContentInp.focus();
+    noteEditor.focus();
   }
 
   function showEmpty() {
@@ -176,7 +181,7 @@
     await reorderChain;
     if (isDirty) await saveActive(false);
     try {
-      const note = await API.createNote({ title: 'רשימה חדשה', content: '' });
+      const note = await API.createNote({ title: 'רשימה חדשה', content: '', html: null });
       notes.unshift(note);
       renderList();
       openNote(note.id);
@@ -213,10 +218,10 @@
     const id      = activeId;
     const version = editVersion;
     const title   = noteTitleInp.value.trim() || 'ללא כותרת';
-    const content = noteContentInp.value;
+    const value   = noteEditor.getValue();   // { content: טקסט רגיל לחיפוש, html: מנוקה או null }
 
     try {
-      const updated = await API.updateNote({ id, title, content });
+      const updated = await API.updateNote({ id, title, content: value.content, html: value.html });
       const idx = notes.findIndex(n => n.id === id);
       if (idx !== -1) notes[idx] = updated;       // עריכה לא משנה את מקום הפתק ברשימה
 
@@ -318,7 +323,7 @@
     editVersion++;
     notesList.textContent = '';
     noteTitleInp.value    = '';
-    noteContentInp.value  = '';
+    if (noteEditor) noteEditor.clear();
     hideSaveIndicator();
     noteEmpty.classList.remove('hidden');
     noteEditArea.classList.add('hidden');

@@ -1,0 +1,62 @@
+/* editor.css — עורך הטקסט המעוצב (editor.js).
+   קובץ נפרד בכוונה: main.css נשאר כפי שהוא. משתמש באותם משתני צבע. */
+
+.rte { display: flex; flex-direction: column; min-width: 0; }
+
+/* ── סרגל כלים ─────────────────────────────────────────── */
+.rte-toolbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .2rem;
+}
+.rte-btn {
+  min-width: 1.8rem; padding: .12rem .45rem;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-muted);
+  font-family: var(--font); font-size: .82rem; line-height: 1.4;
+  cursor: pointer; transition: background var(--transition), color var(--transition);
+}
+.rte-btn:hover  { background: var(--surface-2); color: var(--text); }
+.rte-btn.active { background: var(--accent-light); color: var(--accent); border-color: var(--accent-light); }
+.rte-b { font-weight: 700; }
+.rte-i { font-style: italic; }
+.rte-u { text-decoration: underline; }
+.rte-size-s { font-size: .68rem; }
+.rte-size-n { font-size: .85rem; }
+.rte-size-l { font-size: 1.1rem; line-height: 1.1; }
+.rte-sep { align-self: stretch; width: 1px; margin: 0 .25rem; background: var(--border); }
+
+/* ── אזור הכתיבה ───────────────────────────────────────── */
+.rte-area {
+  position: relative; direction: rtl; outline: none;
+  white-space: pre-wrap; word-break: break-word; overflow-y: auto;
+  font-family: var(--font); font-size: .92rem; color: var(--text);
+  background: var(--surface);
+}
+.rte-area[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  position: absolute; color: var(--text-muted); font-size: .85rem; pointer-events: none;
+}
+.rte-area ul, .rte-area ol { margin: .15rem 0; padding-inline-start: 1.5rem; }
+.rte-area li { margin: .05rem 0; }
+
+/* ── רשומה (פאנל ההוספה) ───────────────────────────────── */
+.rte-entry { flex: 1; gap: .3rem; }
+.rte-entry .rte-area {
+  min-height: 40px; max-height: 220px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: .6rem .8rem; line-height: 1.5;
+  transition: border-color var(--transition);
+}
+.rte-entry .rte-area:focus { border-color: var(--text-muted); }
+
+/* חלון עריכת רשומה */
+.rte-modal .rte-area { min-height: 5.5rem; max-height: 14rem; }
+
+/* ── פתק ───────────────────────────────────────────────── */
+.rte-note { flex: 1; min-height: 0; }
+.rte-note .rte-toolbar {
+  padding: .35rem .7rem; border-bottom: 1px solid var(--border);
+}
+.rte-note .rte-area {
+  flex: 1; min-height: 0; padding: .9rem 1rem; line-height: 1.6;
+  background: transparent;
+}

@@ -1,8 +1,9 @@
-// journal.js v5
+// journal.js v6
 // • טעינה לפי יום (שאילתה על אינדקס, מפענחת רק את היום המוצג)
 // • מטמון של היום המוצג ושני הימים הסמוכים — מעבר בין ימים מיידי
 // • יום מקומי (לא UTC) בכל חישוב של "היום"
 // • clear() — מנקה מצב ותצוגה בנעילה
+// • עורך עם הדגשה בלבד (editor.js); התצוגה מנקה את ה-HTML לפני כל הצגה
 
 (function () {
 
@@ -16,7 +17,7 @@
   const fab           = document.getElementById('journal-fab');
   const entryPanel    = document.getElementById('entry-panel');
   const panelOverlay  = document.getElementById('panel-overlay');
-  const contentInput  = document.getElementById('new-entry-content');
+  const entryHost     = document.getElementById('new-entry-editor');
   const submitBtn     = document.getElementById('entry-submit-btn');
   const catInput      = document.getElementById('new-entry-cat');
   const ratingBtn     = document.getElementById('rating-btn');
@@ -26,7 +27,7 @@
   const metaRow       = document.getElementById('meta-row');
 
   const editModal       = document.getElementById('edit-modal');
-  const editContent     = document.getElementById('edit-entry-content');
+  const editHost        = document.getElementById('edit-entry-editor');
   const editToneSel     = document.getElementById('edit-tone-selector');
   const editRatingBtn   = document.getElementById('edit-rating-btn');
   const editRatingPopup = document.getElementById('edit-rating-popup');
@@ -42,6 +43,8 @@
   let panelOpen    = false;
   let metaOpen     = false;
   let editingEntry = null;
+  let entryEditor  = null;      // עורך הרשומה החדשה
+  let editEditor   = null;      // עורך חלון העריכה
   let editTone     = null;
   let editRating   = null;
 
@@ -66,16 +69,14 @@
     return a.id - b.id;
   }
 
-  function autoResize(el) {
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 220) + 'px';
-  }
-
   // ── אתחול חד-פעמי ────────────────────────────────────────────
   let initialized = false;
   function initOnce() {
     if (initialized) return;
     initialized = true;
+
+    entryEditor = window.Editor.create(entryHost, { mode: 'entry', placeholder: 'כתוב משהו…' });
+    editEditor  = window.Editor.create(editHost,  { mode: 'entry', className: 'rte-modal' });
 
     window.initToneSelector(toneContainer, t => { newTone = t; });
     window.initRatingPopup(ratingBtn, ratingPopup, v => { newRating = v; });
@@ -113,8 +114,6 @@
       metaRow.classList.toggle('hidden', !metaOpen);
       metaToggle.classList.toggle('active', metaOpen);
     });
-
-    contentInput.addEventListener('input', () => autoResize(contentInput));
 
     // Enter = שורה חדשה בלבד, שליחה רק עם כפתור
     submitBtn.addEventListener('click', addEntry);
@@ -173,8 +172,7 @@
     entryPanel.classList.remove('panel-hidden');
     panelOverlay.classList.remove('hidden');
     fab.classList.add('fab-open');
-    contentInput.value        = '';
-    contentInput.style.height = 'auto';
+    entryEditor.clear();
     catInput.value            = '';
     newTone                   = null;
     newRating                 = null;
@@ -183,7 +181,7 @@
     metaToggle.classList.remove('active');
     toneContainer.querySelectorAll('.tone-btn').forEach(b => b.className = 'tone-btn');
     window.setRatingBtn(ratingBtn, null);
-    setTimeout(() => contentInput.focus(), 50);
+    setTimeout(() => entryEditor.focus(), 50);
   }
 
   function closePanel() {
@@ -322,7 +320,7 @@
 
     const content = document.createElement('div');
     content.className   = 'entry-content';
-    content.textContent = entry.content;
+    window.Sanitize.setContent(content, entry, 'entry');
 
     card.append(actions, meta, content);
     return card;
@@ -330,15 +328,15 @@
 
   // ── הוספה / מחיקה / עריכה ────────────────────────────────────
   async function addEntry() {
-    const text = contentInput.value.trim();
-    if (!text) { contentInput.focus(); return; }
+    const value = entryEditor.getValue();
+    if (value.empty) { entryEditor.focus(); return; }
     submitBtn.disabled = true;
     try {
       const key       = dayKey(currentDate);            // היום המקומי שבו נכתבת הרשומה
       const isToday   = key === dayKey(new Date());
       const createdAt = isToday ? undefined : selectedDateISO();
       const entry = await API.createEntry(
-        { content: text, tone: newTone || null,
+        { content: value.content, html: value.html, tone: newTone || null,
           rating: newRating || null, category: catInput.value.trim() || null },
         createdAt,
         key
@@ -375,12 +373,12 @@
     editingEntry       = entry;
     editTone           = entry.tone   || null;
     editRating         = entry.rating || null;
-    editContent.value  = entry.content;
+    editEditor.setValue(entry);
     editCatInput.value = entry.category || '';
     window.setToneSelector(editToneSel, editTone);
     window.setRatingBtn(editRatingBtn, editRating);
     editModal.classList.remove('hidden');
-    editContent.focus();
+    editEditor.focus();
   }
 
   function closeEdit() {
@@ -390,12 +388,12 @@
 
   async function saveEdit() {
     if (!editingEntry) return;
-    const text = editContent.value.trim();
-    if (!text) return;
+    const value = editEditor.getValue();
+    if (value.empty) return;
     editSaveBtn.disabled = true;
     try {
       const updated = await API.updateEntry({
-        id: editingEntry.id, content: text,
+        id: editingEntry.id, content: value.content, html: value.html,
         tone: editTone || null, rating: editRating || null,
         category: editCatInput.value.trim() || null,
       });
@@ -419,10 +417,9 @@
     viewToken++;                       // תשובות שעדיין בדרך יתעלמו
     dayCache.clear();
     entriesEl.textContent = '';
-    contentInput.value    = '';
-    contentInput.style.height = 'auto';
+    if (entryEditor) entryEditor.clear();
+    if (editEditor)  editEditor.clear();
     catInput.value        = '';
-    editContent.value     = '';
     editCatInput.value    = '';
     newTone = null; newRating = null; editTone = null; editRating = null;
     closePanel();

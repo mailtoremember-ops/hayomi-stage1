@@ -6,6 +6,7 @@
   <title>הדף היומי</title>
   <link rel="stylesheet" href="css/main.css" />
   <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/editor.css" />
 </head>
 <body spellcheck="false">
 
@@ -72,8 +73,7 @@
 
         <div id="entry-panel" class="entry-panel panel-hidden">
           <div class="panel-input-row">
-            <textarea id="new-entry-content" class="chat-textarea"
-                      placeholder="כתוב משהו…" rows="1"></textarea>
+            <div id="new-entry-editor" style="flex:1;min-width:0;"></div>
             <button class="submit-btn" id="entry-submit-btn" title="הוסף רשומה">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                    stroke="currentColor" stroke-width="2.5"
@@ -178,8 +178,8 @@
                 <button class="btn-danger btn" id="delete-note-btn"
                         style="font-size:.78rem;">מחק</button>
               </div>
-              <textarea class="note-content-input" id="note-content"
-                        placeholder="כתוב כאן..."></textarea>
+              <div id="note-content-host"
+                   style="flex:1;min-height:0;display:flex;flex-direction:column;"></div>
             </div>
           </div>
         </div>
@@ -192,10 +192,7 @@
   <div class="modal-overlay hidden" id="edit-modal">
     <div class="modal" style="width:420px;">
       <h3>עריכת רשומה</h3>
-      <textarea id="edit-entry-content" rows="4"
-        style="width:100%;border:1px solid var(--border);border-radius:var(--radius-sm);
-               padding:.55rem .7rem;font-size:.9rem;font-family:var(--font);outline:none;
-               resize:vertical;direction:rtl;"></textarea>
+      <div id="edit-entry-editor"></div>
       <div class="add-form-row">
         <div class="tone-selector" id="edit-tone-selector">
           <button class="tone-btn" data-tone="positive">חיובי</button>
@@ -247,6 +244,8 @@
   </div>
 
   <script src="js/util.js"></script>
+  <script src="js/sanitize.js"></script>
+  <script src="js/editor.js"></script>
   <script src="js/api.js"></script>
   <script src="js/views/journal.js"></script>
   <script src="js/views/history.js"></script>

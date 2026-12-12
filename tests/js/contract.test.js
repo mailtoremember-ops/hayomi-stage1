@@ -183,3 +183,33 @@ test('פתקים: חדש למעלה, סידור ידני נשמר, עריכה ל
   await API.lock();
   await rejects(API.reorderNotes([a]), /נעולה/);
 });
+
+
+test('html: נשמר ומוחזר ברשומות ובפתקים; null כשאין; ושדה לא-מחרוזת נדחה', async () => {
+  const API = freshApp('?fresh=1');
+  await API.unlock('p');
+  const e = await API.createEntry({ content: 'היום הלכתי', html: '<div><b>היום</b> הלכתי</div>' });
+  assert.strictEqual(e.html, '<div><b>היום</b> הלכתי</div>');
+  const plain = await API.createEntry({ content: 'פשוט' });
+  assert.strictEqual(plain.html, null);
+
+  const u = await API.updateEntry({ id: e.id, content: 'פשוט עכשיו', html: null });
+  assert.strictEqual(u.html, null);
+  assert.strictEqual((await API.getEntry(e.id)).html, null);
+
+  const n = await API.createNote({ title: 't', content: '• א', html: '<ul><li>א</li></ul>' });
+  assert.strictEqual(n.html, '<ul><li>א</li></ul>');
+  const nu = await API.updateNote({ id: n.id, title: 't', content: 'x', html: null });
+  assert.strictEqual(nu.html, null);
+
+  await rejects(API.createEntry({ content: 'x', html: 5 }), /invalid html/);
+  await rejects(API.createNote({ title: 't', content: 'c', html: 'a'.repeat(2000001) }), /גדול מדי/);
+});
+
+test('חיפוש רואה את content (טקסט רגיל) ולא את סימוני ה-html', async () => {
+  const API = freshApp('?fresh=1');
+  await API.unlock('p');
+  await API.createEntry({ content: 'היום הלכתי לים', html: '<div>היום <b>הלכתי</b> לים</div>' });
+  assert.strictEqual((await API.searchEntries({ query: 'הלכתי לים' })).length, 1);
+  assert.strictEqual((await API.searchEntries({ query: '<b>' })).length, 0);
+});

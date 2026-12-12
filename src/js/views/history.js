@@ -1,4 +1,4 @@
-// history.js v4
+// history.js v5
 // • כל הסינונים (כולל טון) מתבצעים ב-backend; הטון הוא חלק מהנתונים המוצפנים
 // • הקיבוץ לפי היום המקומי השמור ברשומה (day)
 // • רינדור בחלקים: לא מציירים אלפי כרטיסים בבת אחת, אלא ממשיכים בגלילה
@@ -190,7 +190,7 @@
 
     const content = document.createElement('div');
     content.className   = 'entry-content';
-    content.textContent = entry.content;
+    window.Sanitize.setContent(content, entry, 'entry');
 
     card.append(actions, meta, content);
     return card;

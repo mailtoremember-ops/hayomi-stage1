@@ -1,4 +1,4 @@
-// mock.js v4 — לדפדפן בלבד (בלי Tauri). נטען לפי דרישה מ-api.js.
+// mock.js v5 — לדפדפן בלבד (בלי Tauri). נטען לפי דרישה מ-api.js.
 //
 // המטרה: להתנהג כמו ה-backend האמיתי (vault.rs), כדי שלא יתרחק שוב:
 //  • שמות הארגומנטים מאומתים מול הרשימה שלמטה — ארגומנט שגוי נכשל כמו ב-Tauri
@@ -57,7 +57,7 @@
     DB.set('password', 'demo');
     const mk = (id, daysAgo, content, tone, rating, category) => {
       const d = new Date(Date.now() - 86400000 * daysAgo);
-      return { id, day: localDay(d), content, tone, rating, category,
+      return { id, day: localDay(d), content, html: null, tone, rating, category,
                created_at: d.toISOString(), updated_at: d.toISOString() };
     };
     DB.set('entries', [
@@ -67,7 +67,7 @@
     ]);
     DB.set('entry_seq', 4);
     DB.set('notes', [
-      { id: 1, title: 'תובנות', content: 'כשאני ישן טוב — כל היום טוב יותר.',
+      { id: 1, title: 'תובנות', content: 'כשאני ישן טוב — כל היום טוב יותר.', html: null,
         position: 1, created_at: now(), updated_at: now() },
     ]);
     DB.set('note_seq', 2);
@@ -89,10 +89,10 @@
 
   // שדות בתוך אובייקטים (ב-Rust: serde — כאן מחמירים כדי לחשוף סטיות)
   const FIELDS = {
-    newEntry:    ['content', 'tone', 'rating', 'category'],
-    updateEntry: ['id', 'content', 'tone', 'rating', 'category'],
-    newNote:     ['title', 'content'],
-    updateNote:  ['id', 'title', 'content'],
+    newEntry:    ['content', 'html', 'tone', 'rating', 'category'],
+    updateEntry: ['id', 'content', 'html', 'tone', 'rating', 'category'],
+    newNote:     ['title', 'content', 'html'],
+    updateNote:  ['id', 'title', 'content', 'html'],
     search:      ['query', 'category', 'tone', 'dateFrom', 'dateTo'],
   };
   function checkFields(obj, allowed, what) {
@@ -102,8 +102,16 @@
   }
 
   const TONES = ['positive', 'neutral', 'negative'];
+  const MAX_HTML = 2000000;
+  function checkHtml(h) {
+    if (h == null) return null;
+    if (typeof h !== 'string') return 'invalid html';
+    return h.length > MAX_HTML ? 'התוכן גדול מדי' : null;
+  }
   function checkEntryValues(e) {
     if (typeof e.content !== 'string') return 'invalid entry: content';
+    const hb = checkHtml(e.html);
+    if (hb) return hb;
     if (e.tone != null && !TONES.includes(e.tone)) return 'invalid entry: tone';
     if (e.rating != null && !(Number.isInteger(e.rating) && e.rating >= 1 && e.rating <= 10))
       return 'דירוג חייב להיות בין 1 ל-10';
@@ -180,6 +188,7 @@
         id,
         day:        day != null ? day : ts.slice(0, 10),   // כמו ב-Rust: בלי day → UTC
         content:    entry.content,
+        html:       entry.html     || null,
         tone:       entry.tone     || null,
         rating:     entry.rating   || null,
         category:   entry.category || null,
@@ -203,6 +212,7 @@
       entries[idx] = {
         ...entries[idx],
         content:  entry.content,
+        html:     entry.html     || null,
         tone:     entry.tone     || null,
         rating:   entry.rating   || null,
         category: entry.category || null,
@@ -260,14 +270,15 @@
     create_note: async ({ note }) => {
       await delay();
       if (!unlocked) return err('האפליקציה נעולה');
-      const bad = checkFields(note, FIELDS.newNote, 'note');
+      const bad = checkFields(note, FIELDS.newNote, 'note') || checkHtml(note.html);
       if (bad) return err(bad);
       const notes = DB.get('notes') || [];
       const id    = DB.get('note_seq') || 1;
       const ts    = now();
       // חדש למעלה: position קטן מכל הקיימים (כמו ב-Rust)
       const position = notes.reduce((min, n) => Math.min(min, n.position ?? 0), 1) - 1;
-      const newNote = { id, title: note.title, content: note.content, position, created_at: ts, updated_at: ts };
+      const newNote = { id, title: note.title, content: note.content, html: note.html || null,
+                        position, created_at: ts, updated_at: ts };
       notes.push(newNote);
       DB.set('notes', notes);
       DB.set('note_seq', id + 1);
@@ -277,12 +288,13 @@
     update_note: async ({ note }) => {
       await delay();
       if (!unlocked) return err('האפליקציה נעולה');
-      const bad = checkFields(note, FIELDS.updateNote, 'note');
+      const bad = checkFields(note, FIELDS.updateNote, 'note') || checkHtml(note.html);
       if (bad) return err(bad);
       const notes = DB.get('notes') || [];
       const idx   = notes.findIndex(n => n.id === note.id);
       if (idx === -1) return err('רשומה לא נמצאה');
-      notes[idx] = { ...notes[idx], title: note.title, content: note.content, updated_at: now() };
+      notes[idx] = { ...notes[idx], title: note.title, content: note.content,
+                     html: note.html || null, updated_at: now() };
       DB.set('notes', notes);
       return notes[idx];
     },
