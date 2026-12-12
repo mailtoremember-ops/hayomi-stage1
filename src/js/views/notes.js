@@ -344,8 +344,9 @@
   async function flush() {
     clearTimeout(saveTimer);
     await reorderChain;
-    if (!isDirty) { await saveChain; return true; }
-    return saveActive();
+    const saved = await saveBeforeLeaving();   // כולל מה שהוקלד תוך כדי שמירה
+    await saveChain;
+    return saved;
   }
 
   // לפני מעבר לפתק אחר: שומרים עד שהכל נקי. false = השמירה נכשלה, נשארים כאן.

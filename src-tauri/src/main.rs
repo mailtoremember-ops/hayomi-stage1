@@ -1,6 +1,7 @@
 // main.rs v5
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod close_guard;
 mod commands;
 mod crypto;
 mod models;
@@ -23,6 +24,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(state)
+        .manage(close_guard::CloseGate::default())
+        .on_window_event(close_guard::on_window_event)
         .setup(|app| {
             // רשת ביטחון: החלון מוגדר visible:false ומוצג אחרי שחזור מצב מה-JS.
             // אם השחזור נכשל, מציגים אותו כאן אחרי 3 שניות כדי שלא יישאר מוסתר.
@@ -54,6 +57,8 @@ fn main() {
             commands::update_note,
             commands::reorder_notes,
             commands::delete_note,
+            close_guard::close_ack,
+            close_guard::close_window,
         ])
         .run(tauri::generate_context!())
         .expect("שגיאה בהפעלת האפליקציה");

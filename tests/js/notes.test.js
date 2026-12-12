@@ -495,3 +495,41 @@ test('Ctrl+F פותח חיפוש, Esc סוגר ומנקה; אחרי נעילה �
   key(env, { ctrlKey: true, code: 'KeyF' });
   assert.strictEqual(isOpen(), false);
 });
+
+// ── סגירת החלון (close-guard.js) ────────────────────────────
+
+function withTauri(env, { confirm = true } = {}) {
+  const invoked = [], asked = [];
+  let close;
+  env.ctx.__TAURI__ = {
+    tauri: { invoke: async cmd => { invoked.push(cmd); } },
+    event: { listen: (_name, fn) => { close = fn; } },
+  };
+  env.ctx.confirmDialog = async m => { asked.push(m); return confirm; };
+  vm.runInContext(fs.readFileSync(path.join(SRC, 'close-guard.js'), 'utf8'), env.ctx);
+  return { invoked, asked, close: () => close() };
+}
+
+test('סגירה: שומרת את מה שעוד לא נשמר ורק אז סוגרת', async () => {
+  const { env, items } = await openFirst({ notes: three, updateNote: save });
+  const win = withTauri(env);
+  type(items, 'הוקלד רגע לפני הסגירה');
+  await win.close();
+  assert.strictEqual(env.calls.at(-1).content, 'הוקלד רגע לפני הסגירה');
+  assert.deepStrictEqual(win.invoked, ['close_ack', 'close_window']);
+  assert.strictEqual(win.asked.length, 0);
+  env.NotesView.clear();
+});
+
+test('סגירה אחרי כשל בשמירה: שואלים, ו"ביטול" משאיר את החלון פתוח', async () => {
+  const { env, items } = await openFirst({ notes: three, updateNote: async () => { throw 'boom'; } });
+  const win = withTauri(env, { confirm: false });
+  const origError = console.error; console.error = () => {};
+  try {
+    type(items, 'לא יישמר');
+    await win.close();
+    assert.strictEqual(win.asked.length, 1);
+    assert.deepStrictEqual(win.invoked, ['close_ack']);
+  } finally { console.error = origError; }
+  env.NotesView.clear();
+});

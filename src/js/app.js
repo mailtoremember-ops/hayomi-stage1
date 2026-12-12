@@ -391,7 +391,10 @@
   });
 
 // ── confirmDialog — מחליף את window.confirm() ──────────────
-window.confirmDialog = function(message) {
+// שאלה חדשה מבטלת שאלה פתוחה, כדי שלא יישאר Promise שאף פעם לא נפתר
+let cancelPendingConfirm = null;
+window.confirmDialog = function(message, okLabel = 'מחק') {
+  cancelPendingConfirm?.();
   return new Promise(resolve => {
     const overlay = document.getElementById('confirm-overlay');
     const msg     = document.getElementById('confirm-msg');
@@ -399,6 +402,7 @@ window.confirmDialog = function(message) {
     const noBtn   = document.getElementById('confirm-no');
 
     msg.textContent = message;
+    okBtn.textContent = okLabel;
     overlay.classList.remove('hidden');
 
     function cleanup(result) {
@@ -407,11 +411,13 @@ window.confirmDialog = function(message) {
       noBtn.removeEventListener('click', onNo);
       // סגירה בלחיצה על הרקע
       overlay.removeEventListener('click', onOverlay);
+      cancelPendingConfirm = null;
       resolve(result);
     }
     const onOk      = () => cleanup(true);
     const onNo      = () => cleanup(false);
     const onOverlay = e => { if (e.target === overlay) cleanup(false); };
+    cancelPendingConfirm = onNo;
 
     okBtn.addEventListener('click', onOk);
     noBtn.addEventListener('click', onNo);
