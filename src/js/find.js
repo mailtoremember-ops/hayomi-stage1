@@ -20,12 +20,15 @@
 
     let text = '';
     const parts = [];                               // { node, start }
-    const breakLine = () => { if (text && !text.endsWith('\n')) text += '\n'; };
+    // דגל ולא text.endsWith: בדיקה על מחרוזת שנבנית בהדרגה מאטה מאוד פתקים גדולים
+    let atLineStart = true;
+    const breakLine = () => { if (!atLineStart) { text += '\n'; atLineStart = true; } };
     (function walk(node) {
       for (const child of node.childNodes || []) {
         if (child.nodeType === 3) {
           parts.push({ node: child, start: text.length });
           text += child.data;
+          if (child.data) atLineStart = child.data.endsWith('\n');
         } else {
           const block = LINE_BREAKS.has(child.nodeName);
           if (block) breakLine();

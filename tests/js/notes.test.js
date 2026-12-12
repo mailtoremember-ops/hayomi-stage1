@@ -472,3 +472,26 @@ test('ניווט: מונה, Enter ו-Shift+Enter במעגל, ונעילה מנק
   press(false);
   assert.strictEqual(count(), 'אין מופעים בפתק');
 });
+
+test('Ctrl+F פותח חיפוש, Esc סוגר ומנקה; אחרי נעילה לא קורה כלום', async () => {
+  const { env } = await openFirst({ notes: lib, updateNote: save });
+  const box = env.els['note-search-box'], inp = env.els['note-search'];
+  const isOpen = () => !box.classList.contains('hidden');
+
+  let prevented = false;                                   // פריסה עברית: key הוא 'כ'
+  key(env, { ctrlKey: true, code: 'KeyF', key: 'כ', preventDefault() { prevented = true; } });
+  assert.strictEqual(prevented, true);
+  assert.strictEqual(isOpen(), true);
+
+  inp.value = 'חלב';
+  inp.fire('input');
+  assert.strictEqual(env.els['note-down-btn'].disabled, true);
+  key(env, { key: 'Escape' });
+  assert.strictEqual(isOpen(), false);
+  assert.strictEqual(inp.value, '');
+  assert.strictEqual(env.els['note-down-btn'].disabled, false);
+
+  env.NotesView.clear();
+  key(env, { ctrlKey: true, code: 'KeyF' });
+  assert.strictEqual(isOpen(), false);
+});

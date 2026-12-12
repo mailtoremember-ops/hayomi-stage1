@@ -420,6 +420,8 @@ body {
   display: flex; align-items: center; gap: .25rem;
 }
 .notes-search input { flex: 1; min-width: 0; }
+.notes-search.hidden { display: none; }
+#note-search-toggle.active { background: var(--accent-light); color: var(--accent); }
 .notes-find {
   padding: .2rem .5rem; border-bottom: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between;

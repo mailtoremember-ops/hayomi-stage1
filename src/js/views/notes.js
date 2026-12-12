@@ -1,4 +1,4 @@
-// notes.js v8 — שמירה אוטומטית שקטה + סרגל כלים + חיפוש עם הארה וניווט + סדר ידני
+// notes.js v9 — שמירה אוטומטית שקטה + סרגל כלים + חיפוש לפי דרישה (Ctrl+F) + סדר ידני
 // תיקונים ביחס לגרסה הקודמת:
 //  • שמירות רצות בטור (לא חופפות), ומה שהוקלד תוך כדי שמירה לא נחשב "נקי"
 //  • flush() — שמירה מיידית של שינויים תלויים לפני נעילה / טעינה מחדש
@@ -21,6 +21,8 @@
   const upNoteBtn      = document.getElementById('note-up-btn');
   const downNoteBtn    = document.getElementById('note-down-btn');
   const searchInp      = document.getElementById('note-search');
+  const searchBox      = document.getElementById('note-search-box');
+  const searchBtn      = document.getElementById('note-search-toggle');
   const searchClearBtn = document.getElementById('note-search-clear');
   const findBar        = document.getElementById('note-find');
   const findCount      = document.getElementById('note-find-count');
@@ -40,6 +42,8 @@
   let noteEditor  = null;         // עורך הטקסט המעוצב (editor.js)
   let finder      = null;         // הארה וניווט בין מופעים בפתק הפתוח (find.js)
   let matches     = null;         // Set של מזהים שתואמים לחיפוש; null = אין חיפוש
+  let searchOpen  = false;        // שדה החיפוש מוצג רק לפי דרישה
+  let loaded      = false;        // false אחרי נעילה: קיצורי מקלדת לא פותחים כלום
   let saveFailed  = false;        // הודעת הכשל נשארת עד לשמירה מוצלחת
 
   let initialized = false;
@@ -66,10 +70,20 @@
     });
     findPrevBtn.addEventListener('click',   () => stepMatch(-1));
     findNextBtn.addEventListener('click',   () => stepMatch(+1));
-    searchClearBtn.addEventListener('click', () => {
-      searchInp.value = '';
-      applySearch();
-      searchInp.focus();
+    searchClearBtn.addEventListener('click', closeSearch);
+    searchBtn.addEventListener('click',      () => (searchOpen ? closeSearch() : openSearch()));
+
+    // Ctrl+F פותח חיפוש (במקום החיפוש המובנה של הדפדפן), Esc סוגר
+    document.addEventListener('keydown', e => {
+      const tab = document.getElementById('tab-notes');
+      if (!loaded || tab.classList.contains('hidden')) return;
+      if (e.ctrlKey && !e.altKey && e.code === 'KeyF') {
+        e.preventDefault();
+        openSearch();
+      } else if (e.key === 'Escape' && searchOpen) {
+        e.preventDefault();
+        closeSearch();
+      }
     });
 
     noteTitleInp.addEventListener('input',   markDirty);
@@ -99,6 +113,7 @@
   }
 
   function toggleSidebar() {
+    if (sidebarOpen && searchOpen) closeSearch();   // לא משאירים סינון פעיל שלא רואים
     sidebarOpen = !sidebarOpen;
     notesSidebar.style.display            = sidebarOpen ? '' : 'none';
     notesLayout.style.gridTemplateColumns = sidebarOpen ? '220px 1fr' : '1fr';
@@ -113,6 +128,7 @@
     if (!await flush()) return;
     try { notes = await API.getNotes(); }
     catch (e) { console.error('notes load:', e); notes = []; }
+    loaded = true;
     computeMatches();
     renderList();
     if (activeId && notes.find(n => n.id === activeId)) openNote(activeId);
@@ -120,6 +136,31 @@
   }
 
   // ── חיפוש ────────────────────────────────────────────────────
+  function openSearch() {
+    if (!sidebarOpen) toggleSidebar();
+    setSearchOpen(true);
+    searchInp.focus();
+    searchInp.select();                       // Ctrl+F חוזר: מוכן להקלדת מילה חדשה
+  }
+
+  // סגירה מנקה את הסינון ואת ההארות
+  function closeSearch() {
+    hideSearch();
+    applySearch();
+    if (activeId) noteEditor.area.focus({ preventScroll: true });
+  }
+
+  function hideSearch() {
+    searchInp.value = '';
+    setSearchOpen(false);
+  }
+
+  function setSearchOpen(open) {
+    searchOpen = open;
+    searchBox.classList.toggle('hidden', !open);
+    searchBtn.classList.toggle('active', open);
+  }
+
   // ההתאמות מחושבות רק כשטקסט החיפוש משתנה (ובטעינה), ולא אחרי שמירה:
   // כך פתק לא נעלם מהרשימה תוך כדי עריכה.
   const normalize = s => String(s || '').replace(/\u00a0/g, ' ').toLowerCase();
@@ -240,7 +281,7 @@
     try {
       const note = await API.createNote({ title: 'רשימה חדשה', content: '', html: null });
       notes.unshift(note);
-      searchInp.value = '';                     // שהפתק החדש יופיע ברשימה
+      hideSearch();                             // שהפתק החדש יופיע ברשימה
       matches = null;
       renderList();
       openNote(note.id);
@@ -415,7 +456,8 @@
     notesList.textContent = '';
     noteTitleInp.value    = '';
     if (noteEditor) noteEditor.clear();
-    searchInp.value = '';
+    loaded  = false;
+    hideSearch();
     matches = null;
     resetSaveIndicator();
     updateToolbar();
