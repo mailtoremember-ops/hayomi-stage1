@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 20
       - name: Run JS tests
-        run: node --test tests/js/dates.test.js tests/js/contract.test.js tests/js/notes.test.js
+        run: node --test tests/js/*.test.js
 
   build-windows:
     needs: test-js
