@@ -1,4 +1,4 @@
-// notes.js v7 — שמירה אוטומטית שקטה + סרגל כלים + חיפוש מקומי + סדר ידני
+// notes.js v8 — שמירה אוטומטית שקטה + סרגל כלים + חיפוש עם הארה וניווט + סדר ידני
 // תיקונים ביחס לגרסה הקודמת:
 //  • שמירות רצות בטור (לא חופפות), ומה שהוקלד תוך כדי שמירה לא נחשב "נקי"
 //  • flush() — שמירה מיידית של שינויים תלויים לפני נעילה / טעינה מחדש
@@ -22,6 +22,10 @@
   const downNoteBtn    = document.getElementById('note-down-btn');
   const searchInp      = document.getElementById('note-search');
   const searchClearBtn = document.getElementById('note-search-clear');
+  const findBar        = document.getElementById('note-find');
+  const findCount      = document.getElementById('note-find-count');
+  const findPrevBtn    = document.getElementById('note-find-prev');
+  const findNextBtn    = document.getElementById('note-find-next');
   const sidebarToggle  = document.getElementById('sidebar-toggle');
   const notesLayout    = document.querySelector('.notes-layout');
   const notesSidebar   = document.querySelector('.notes-sidebar');
@@ -34,6 +38,7 @@
   let editVersion = 0;            // עולה בכל הקלדה; מזהה הקלדה שקרתה בזמן שמירה
   let sidebarOpen = true;
   let noteEditor  = null;         // עורך הטקסט המעוצב (editor.js)
+  let finder      = null;         // הארה וניווט בין מופעים בפתק הפתוח (find.js)
   let matches     = null;         // Set של מזהים שתואמים לחיפוש; null = אין חיפוש
   let saveFailed  = false;        // הודעת הכשל נשארת עד לשמירה מוצלחת
 
@@ -47,11 +52,20 @@
       mode: 'note', placeholder: 'כתוב כאן...', onInput: markDirty,
     });
 
+    finder = window.NoteFind.create(noteEditor.area);
+
     addNoteBtn.addEventListener('click',    createNote);
     deleteNoteBtn.addEventListener('click', deleteActive);
     upNoteBtn.addEventListener('click',     () => moveNote(activeId, -1));
     downNoteBtn.addEventListener('click',   () => moveNote(activeId, +1));
     searchInp.addEventListener('input',     applySearch);
+    searchInp.addEventListener('keydown',   e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      stepMatch(e.shiftKey ? -1 : +1);
+    });
+    findPrevBtn.addEventListener('click',   () => stepMatch(-1));
+    findNextBtn.addEventListener('click',   () => stepMatch(+1));
     searchClearBtn.addEventListener('click', () => {
       searchInp.value = '';
       applySearch();
@@ -126,6 +140,28 @@
     computeMatches();
     renderList();
     updateToolbar();
+    showMatches();
+  }
+
+  // ── מופעים בפתק הפתוח ────────────────────────────────────────
+  // נקרא כשמשתנה טקסט החיפוש או הפתק הפתוח: קופץ למופע הראשון
+  function showMatches() {
+    if (!finder) return;
+    if (matches && activeId) finder.search(searchInp.value.trim());
+    else finder.clear();
+    updateFindBar();
+  }
+
+  function stepMatch(delta) {
+    finder.step(delta);
+    updateFindBar();
+  }
+
+  function updateFindBar() {
+    const { index, total } = finder.position();
+    findBar.classList.toggle('hidden', !matches || !activeId);
+    findCount.textContent = total ? `${index} מתוך ${total}` : 'אין מופעים בפתק';
+    findPrevBtn.disabled = findNextBtn.disabled = total < 2;
   }
 
   const visibleNotes = () => matches ? notes.filter(n => matches.has(n.id)) : notes;
@@ -182,6 +218,7 @@
     resetSaveIndicator();
     updateToolbar();
     noteEditor.focus();
+    showMatches();                          // אחרי focus, כדי שהגלילה למופע תנצח
   }
 
   function showEmpty() {
@@ -194,6 +231,7 @@
     );
     resetSaveIndicator();
     updateToolbar();
+    showMatches();
   }
 
   async function createNote() {
@@ -216,6 +254,7 @@
     isDirty = true;
     editVersion++;
     hideSavedMessage();
+    if (matches) { finder.refresh(); updateFindBar(); }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveActive, 1500);
   }
@@ -380,6 +419,7 @@
     matches = null;
     resetSaveIndicator();
     updateToolbar();
+    showMatches();                              // מסיר את ההארות
     noteEmpty.classList.remove('hidden');
     noteEditArea.classList.add('hidden');
   }

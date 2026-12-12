@@ -33,6 +33,7 @@ function setup({ updateNote, notes, reorder }) {
       getElementById: getEl,
       querySelector: () => el(),
       createElement: () => el(),
+      createRange: () => ({ setStart() {}, setEnd() {} }),
       addEventListener: (ev, fn) => { (docHandlers[ev] = docHandlers[ev] || []).push(fn); },
       execCommand: () => true,
       queryCommandState: () => false,
@@ -51,7 +52,7 @@ function setup({ updateNote, notes, reorder }) {
   ctx.window = ctx;
   vm.createContext(ctx);
   // העורך (editor.js) תלוי במנקה (sanitize.js) — טוענים את שניהם לפני notes.js
-  ['sanitize.js', 'editor.js', path.join('views', 'notes.js')].forEach(f =>
+  ['sanitize.js', 'editor.js', 'find.js', path.join('views', 'notes.js')].forEach(f =>
     vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f }));
   return { ctx, els, calls, reorders, alerts, docHandlers, getNotesCalls: () => getNotesCalls, NotesView: ctx.window.NotesView };
 }
@@ -427,4 +428,47 @@ test('חיפוש: פתק לא נעלם מהרשימה תוך כדי עריכה, 
   assert.match(question, /"קניות"/);
   assert.strictEqual(env.els['note-title'].value, 'תזכורת');
   env.NotesView.clear();
+});
+
+// ── מופעים בתוך הפתק ─────────────────────────────────────────
+
+const txt  = data => ({ nodeType: 3, data });
+const node = (nodeName, ...childNodes) => ({ nodeType: 1, nodeName, childNodes });
+
+test('איתור: מילה שחלקה מודגש נמצאת; מופע לא נמשך בין שורות', () => {
+  const { ctx } = setup({ notes: [], updateNote: async n => n });
+  const a = txt('אמר של'), b = txt('ום'), c = txt('Abc abc');
+  const root = node('DIV', node('DIV', a, node('B', b)), node('DIV', c));
+
+  const [hit, ...rest] = ctx.window.NoteFind.locate(root, 'שלום');
+  assert.strictEqual(rest.length, 0);
+  assert.strictEqual(hit.startNode, a);
+  assert.strictEqual(hit.startOffset, 4);
+  assert.strictEqual(hit.endNode, b);
+  assert.strictEqual(hit.endOffset, 2);
+
+  assert.strictEqual(ctx.window.NoteFind.locate(root, 'ABC').length, 2);
+  assert.strictEqual(ctx.window.NoteFind.locate(root, 'וםAbc').length, 0);
+  assert.strictEqual(ctx.window.NoteFind.locate(root, '').length, 0);
+});
+
+test('ניווט: מונה, Enter ו-Shift+Enter במעגל, ונעילה מנקה', async () => {
+  const { env, items } = await openFirst({ notes: lib, updateNote: save });
+  areaOf(items).childNodes = [txt('חלב וחלב ועוד חלב')];   // ל-DOM המדומה אין צמתי טקסט
+  const count = () => env.els['note-find-count'].textContent;
+  const press = shiftKey => env.els['note-search'].fire('keydown', { key: 'Enter', shiftKey, preventDefault() {} });
+
+  search(env, items, 'חלב');
+  assert.strictEqual(count(), '1 מתוך 3');
+  press(true);
+  assert.strictEqual(count(), '3 מתוך 3');
+  press(false);
+  assert.strictEqual(count(), '1 מתוך 3');
+  env.els['note-find-next'].fire('click');
+  assert.strictEqual(count(), '2 מתוך 3');
+
+  env.NotesView.clear();
+  assert.strictEqual(env.els['note-find'].classList.contains('hidden'), true);
+  press(false);
+  assert.strictEqual(count(), 'אין מופעים בפתק');
 });
