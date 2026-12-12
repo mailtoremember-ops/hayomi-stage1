@@ -22,6 +22,14 @@ fn main() {
     let state = AppState { vault: Mutex::new(vault) };
 
     tauri::Builder::default()
+        // חייב להיות ראשון: מונע הפעלה כפולה, ומקפיץ את החלון הקיים לקדמה
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(win) = app.get_window("main") {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(state)
         .manage(close_guard::CloseGate::default())
