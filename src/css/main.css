@@ -400,16 +400,31 @@ body {
   border-radius: var(--radius); display: flex; flex-direction: column;
   overflow: hidden; box-shadow: var(--shadow);
 }
-.notes-sidebar-header {
-  padding: .7rem .85rem; border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between;
-  font-size: .82rem; font-weight: 600; color: var(--text-muted);
+.notes-toolbar {
+  padding: .4rem .5rem; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: .2rem;
 }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 32px; border: none; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-muted); cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+.icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.icon-btn:disabled             { opacity: .3; cursor: default; }
+/* המחיקה מופרדת משאר הכפתורים כדי שלא תילחץ בטעות */
+.icon-btn-danger { margin-inline-start: auto; }
+.icon-btn-danger:hover:not(:disabled) { background: var(--danger-light); color: var(--danger); }
+.notes-search {
+  padding: .5rem; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: .25rem;
+}
+.notes-search input { flex: 1; min-width: 0; }
 .notes-list { flex: 1; overflow-y: auto; }
 .note-list-item {
   padding: .65rem .85rem; cursor: pointer; border-bottom: 1px solid var(--border);
   transition: background var(--transition);
-  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  display: flex; align-items: center;
 }
 .note-list-item:hover  { background: var(--surface-2); }
 .note-list-item.active { background: var(--accent-light); }
@@ -427,7 +442,7 @@ body {
   display: flex; align-items: center; gap: .6rem;
 }
 .note-title-input {
-  flex: 1; border: none; background: transparent;
+  flex: 1; min-width: 0; border: none; background: transparent;
   font-size: 1rem; font-weight: 600; font-family: var(--font);
   color: var(--text); outline: none; direction: rtl;
 }

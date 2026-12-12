@@ -170,8 +170,8 @@ const three = [
 ];
 const click = el => el.fire('click', { stopPropagation() {} });
 const tick  = () => new Promise(r => setTimeout(r, 0));
-// הכפתורים של הרינדור האחרון (n פתקים)
-const latest = (items, title, n) => items.filter(i => i.title === title).slice(-n);
+// פריטי הרשימה של הרינדור האחרון (n פתקים)
+const rows = (items, n) => noteItems(items).slice(-n);
 
 async function loaded(opts) {
   const env = setup(opts);
@@ -181,27 +181,33 @@ async function loaded(opts) {
   return { env, items };
 }
 
-test('▲▼: הזזה מעדכנת את ה-backend ברשימה המלאה לפי הסדר החדש', async () => {
+test('▲▼: מזיזים את הפתק הפתוח; ה-backend מקבל את הרשימה המלאה בסדר החדש', async () => {
   const { env, items } = await loaded({ notes: three, updateNote: async n => n });
-  const ups = latest(items, 'העלה', 3), downs = latest(items, 'הורד', 3);
-  assert.strictEqual(ups[0].disabled, true,  'הראשון לא ניתן להעלאה');
-  assert.strictEqual(downs[2].disabled, true, 'האחרון לא ניתן להורדה');
+  const up = env.els['note-up-btn'], down = env.els['note-down-btn'];
+  click(rows(items, 3)[0]);                // פותחים את א
+  await tick();
+  assert.strictEqual(up.disabled, true,  'הראשון לא ניתן להעלאה');
+  assert.strictEqual(down.disabled, false);
 
-  click(downs[0]);                         // א למטה → ב, א, ג
+  click(down);                             // א למטה → ב, א, ג
   await tick();
   assert.deepStrictEqual(env.reorders.at(-1), [2, 1, 3]);
-
-  click(latest(items, 'העלה', 3)[2]);      // ג למעלה → ב, ג, א
+  click(down);                             // → ב, ג, א
   await tick();
   assert.deepStrictEqual(env.reorders.at(-1), [2, 3, 1]);
-  assert.strictEqual(env.reorders.length, 2);
+  assert.strictEqual(down.disabled, true, 'האחרון לא ניתן להורדה');
+  click(up);
+  await tick();
+  assert.deepStrictEqual(env.reorders.at(-1), [2, 1, 3]);
   env.NotesView.clear();
 });
 
-test('▲▼: לחיצה על כפתור מושבת (קצה הרשימה) לא שולחת כלום', async () => {
-  const { env, items } = await loaded({ notes: three, updateNote: async n => n });
-  click(latest(items, 'העלה', 3)[0]);
-  click(latest(items, 'הורד', 3)[2]);
+test('בלי פתק פתוח: ▲▼ ומחיקה מושבתים ולא שולחים כלום', async () => {
+  const { env } = await loaded({ notes: three, updateNote: async n => n });
+  for (const id of ['note-up-btn', 'note-down-btn', 'delete-note-btn']) {
+    assert.strictEqual(env.els[id].disabled, true, id);
+    click(env.els[id]);
+  }
   await tick();
   assert.strictEqual(env.reorders.length, 0);
   env.NotesView.clear();
@@ -220,9 +226,9 @@ test('עריכת פתק לא מזיזה אותו ברשימה', async () => {
   await env.NotesView.flush();
   assert.strictEqual(env.calls.length, 1);
 
-  click(latest(items, 'הורד', 3)[0]);       // א למטה. אם ב היה קופץ לראש — הסדר היה אחר
+  click(env.els['note-down-btn']);          // ב למטה. אם ב היה קופץ לראש — הסדר היה אחר
   await tick();
-  assert.deepStrictEqual(env.reorders.at(-1), [2, 1, 3]);
+  assert.deepStrictEqual(env.reorders.at(-1), [1, 3, 2]);
   env.NotesView.clear();
 });
 
@@ -234,7 +240,9 @@ test('כשל בשמירת סדר: מוצגת שגיאה והרשימה נטענ�
   const origError = console.error; console.error = () => {};
   try {
     const before = env.getNotesCalls();
-    click(latest(items, 'הורד', 3)[0]);
+    click(rows(items, 3)[0]);
+    await tick();
+    click(env.els['note-down-btn']);
     await tick(); await tick();
     assert.strictEqual(env.alerts.length, 1);
     assert.match(env.alerts[0], /סדר הרשימות/);
@@ -307,5 +315,116 @@ test('פתק ישן בלי html נפתח כטקסט רגיל, עם שורות', 
   // פתיחה בלבד לא יוצרת שמירה
   assert.strictEqual(await env.NotesView.flush(), true);
   assert.strictEqual(env.calls.length, 0);
+  env.NotesView.clear();
+});
+
+// ── שמירה שקטה, Ctrl+S וכשל ─────────────────────────────────
+
+const key = (env, ev) => env.docHandlers.keydown.forEach(h => h({ preventDefault() {}, ...ev }));
+const shown = env => !env.els['save-indicator'].classList.contains('hidden');
+const save = async n => ({ ...three[0], id: n.id, title: n.title, content: n.content });
+
+// כמו ב-HTML: ההודעה מתחילה מוסתרת
+async function openFirst(opts) {
+  const res = await loaded(opts);
+  click(rows(res.items, opts.notes.length)[0]);
+  await tick();
+  return res;
+}
+
+test('שמירה אוטומטית שקטה; Ctrl+S מציג אישור, גם כשאין מה לשמור', async () => {
+  const { env, items } = await openFirst({ notes: three, updateNote: save });
+  type(items, 'שקט');
+  await new Promise(r => setTimeout(r, 1700));
+  assert.strictEqual(env.calls.length, 1);
+  assert.strictEqual(shown(env), false);
+  // פריסה עברית: e.key הוא 'ד', ומה שקובע הוא המקש הפיזי
+  key(env, { ctrlKey: true, code: 'KeyS', key: 'ד' });
+  await tick();
+  assert.strictEqual(shown(env), true);
+  assert.match(env.els['save-indicator'].textContent, /נשמר/);
+  env.NotesView.clear();
+});
+
+test('Ctrl+X בפריסה עברית (key="ס") לא נתפס כשמירה', async () => {
+  const { env } = await openFirst({ notes: three, updateNote: save });
+  let prevented = false;
+  key(env, { ctrlKey: true, code: 'KeyX', key: 'ס', preventDefault() { prevented = true; } });
+  await tick();
+  assert.strictEqual(prevented, false);
+  env.NotesView.clear();
+});
+
+test('כשל בשמירה: לא עוזבים את הפתק, וההודעה נשארת עד להצלחה', async () => {
+  let fail = true;
+  const { env, items } = await openFirst({
+    notes: three, updateNote: async n => { if (fail) throw 'boom'; return save(n); },
+  });
+  const origError = console.error; console.error = () => {};
+  try {
+    type(items, 'חשוב');
+    click(rows(items, 3)[1]);
+    await tick();
+    assert.strictEqual(env.els['note-title'].value, 'א', 'נשארים בפתק');
+    assert.strictEqual(areaOf(items).innerHTML, 'חשוב');
+    type(items, 'חשוב מאוד');
+    assert.strictEqual(shown(env), true, 'הקלדה לא מסתירה את השגיאה');
+    await env.NotesView.load();                      // מעבר טאב לא דורס את העורך
+    assert.strictEqual(areaOf(items).innerHTML, 'חשוב מאוד');
+    fail = false;
+    assert.strictEqual(await env.NotesView.flush(), true);
+    assert.strictEqual(shown(env), false);
+  } finally { console.error = origError; }
+  env.NotesView.clear();
+});
+
+// ── חיפוש ────────────────────────────────────────────────────
+
+const lib = [
+  { id: 1, title: 'קניות',  content: 'חלב',        created_at: 'x', updated_at: 'x' },
+  { id: 2, title: 'Ideas',  content: 'שולחן\u00a0עץ', created_at: 'x', updated_at: 'x' },
+  { id: 3, title: 'תזכורת', content: 'לקנות חלב',  created_at: 'x', updated_at: 'x' },
+];
+// ה-DOM המדומה לא מנקה ילדים ב-innerHTML='', לכן סופרים פריטים שנוצרו מאז החיפוש
+function search(env, items, q) {
+  const before = noteItems(items).length;
+  env.els['note-search'].value = q;
+  env.els['note-search'].fire('input');
+  return noteItems(items).slice(before);
+}
+
+test('חיפוש: בכותרת ובתוכן, בלי תלות ברישיות; הזזה מושבתת', async () => {
+  const { env, items } = await openFirst({ notes: lib, updateNote: save });
+  assert.deepStrictEqual(search(env, items, 'חלב').map(i => i.dataset.id), [1, 3]);
+  assert.deepStrictEqual(search(env, items, 'ideas').map(i => i.dataset.id), [2]);
+  assert.deepStrictEqual(search(env, items, 'שולחן עץ').map(i => i.dataset.id), [2]);
+  assert.strictEqual(env.els['note-down-btn'].disabled, true);
+  assert.strictEqual(env.els['delete-note-btn'].disabled, false);
+  key(env, { altKey: true, key: 'ArrowDown' });
+  await tick();
+  assert.strictEqual(env.reorders.length, 0);
+
+  env.els['note-search-clear'].fire('click');
+  assert.strictEqual(env.els['note-down-btn'].disabled, false);
+  env.NotesView.clear();
+  assert.strictEqual(env.els['note-search'].value, '');
+});
+
+test('חיפוש: פתק לא נעלם מהרשימה תוך כדי עריכה, ומחיקה פותחת תוצאה', async () => {
+  const { env, items } = await openFirst({
+    notes: lib, updateNote: async n => ({ ...lib[0], title: n.title, content: n.content }),
+  });
+  let question = '';
+  env.ctx.confirmDialog = async m => { question = m; return true; };
+  search(env, items, 'חלב');
+  const before = noteItems(items).length;
+  type(items, 'לחם');
+  await env.NotesView.flush();
+  assert.deepStrictEqual(noteItems(items).slice(before).map(i => i.dataset.id), [1, 3]);
+
+  click(env.els['delete-note-btn']);
+  await tick();
+  assert.match(question, /"קניות"/);
+  assert.strictEqual(env.els['note-title'].value, 'תזכורת');
   env.NotesView.clear();
 });

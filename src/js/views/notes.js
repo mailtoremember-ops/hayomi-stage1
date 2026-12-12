@@ -1,10 +1,12 @@
-// notes.js v6 — auto-save בלבד עם פידבק + סדר ידני לרשימה
+// notes.js v7 — שמירה אוטומטית שקטה + סרגל כלים + חיפוש מקומי + סדר ידני
 // תיקונים ביחס לגרסה הקודמת:
 //  • שמירות רצות בטור (לא חופפות), ומה שהוקלד תוך כדי שמירה לא נחשב "נקי"
 //  • flush() — שמירה מיידית של שינויים תלויים לפני נעילה / טעינה מחדש
-//  • כשל בשמירה מוצג למשתמש (ולא רק ל-console)
+//  • כשל בשמירה מוצג למשתמש, ונשאר מוצג עד לשמירה מוצלחת
+//  • אישור "נשמר" מוצג רק אחרי Ctrl+S; שמירה אוטומטית שקטה
+//  • אם השמירה נכשלה לא עוזבים את הפתק, כדי שהעריכה לא תאבד
 //  • clear() — מנקה מצב ותצוגה בנעילה
-// סדר ידני: כפתורי ▲▼ (ו-Alt+חצים). הסדר נשמר ב-backend; עריכת פתק לא מזיזה אותו,
+// סדר ידני: כפתורי ▲▼ בסרגל (ו-Alt+חצים), מושבתים בזמן חיפוש. הסדר נשמר ב-backend; עריכת פתק לא מזיזה אותו,
 // ופתק חדש נכנס לראש הרשימה.
 
 (function () {
@@ -16,6 +18,10 @@
   const noteTitleInp   = document.getElementById('note-title');
   const noteContentHost = document.getElementById('note-content-host');
   const deleteNoteBtn  = document.getElementById('delete-note-btn');
+  const upNoteBtn      = document.getElementById('note-up-btn');
+  const downNoteBtn    = document.getElementById('note-down-btn');
+  const searchInp      = document.getElementById('note-search');
+  const searchClearBtn = document.getElementById('note-search-clear');
   const sidebarToggle  = document.getElementById('sidebar-toggle');
   const notesLayout    = document.querySelector('.notes-layout');
   const notesSidebar   = document.querySelector('.notes-sidebar');
@@ -28,6 +34,8 @@
   let editVersion = 0;            // עולה בכל הקלדה; מזהה הקלדה שקרתה בזמן שמירה
   let sidebarOpen = true;
   let noteEditor  = null;         // עורך הטקסט המעוצב (editor.js)
+  let matches     = null;         // Set של מזהים שתואמים לחיפוש; null = אין חיפוש
+  let saveFailed  = false;        // הודעת הכשל נשארת עד לשמירה מוצלחת
 
   let initialized = false;
   function initOnce() {
@@ -41,6 +49,14 @@
 
     addNoteBtn.addEventListener('click',    createNote);
     deleteNoteBtn.addEventListener('click', deleteActive);
+    upNoteBtn.addEventListener('click',     () => moveNote(activeId, -1));
+    downNoteBtn.addEventListener('click',   () => moveNote(activeId, +1));
+    searchInp.addEventListener('input',     applySearch);
+    searchClearBtn.addEventListener('click', () => {
+      searchInp.value = '';
+      applySearch();
+      searchInp.focus();
+    });
 
     noteTitleInp.addEventListener('input',   markDirty);
 
@@ -57,11 +73,12 @@
 
     // Ctrl+S — שמירה מיידית (גם בפריסת מקלדת עברית)
     document.addEventListener('keydown', e => {
-      if (e.ctrlKey && (e.key === 's' || e.key === 'S' || e.key === 'ס')) {
+      // לפי e.code — המקש הפיזי, בלי תלות בפריסת המקלדת
+      if (e.ctrlKey && !e.altKey && e.code === 'KeyS') {
         const tab = document.getElementById('tab-notes');
         if (!tab.classList.contains('hidden')) {
           e.preventDefault();
-          saveActive(true);
+          saveManually();
         }
       }
     });
@@ -78,76 +95,75 @@
   async function load() {
     initOnce();
     // שינויים שעדיין לא נשמרו חייבים להישמר לפני שמושכים מחדש מה-backend,
-    // אחרת הטעינה תדרוס את מה שהוקלד
-    await flush();
+    // אחרת הטעינה תדרוס את מה שהוקלד. אם השמירה נכשלה — לא טוענים מחדש.
+    if (!await flush()) return;
     try { notes = await API.getNotes(); }
     catch (e) { console.error('notes load:', e); notes = []; }
+    computeMatches();
     renderList();
     if (activeId && notes.find(n => n.id === activeId)) openNote(activeId);
     else showEmpty();
   }
 
+  // ── חיפוש ────────────────────────────────────────────────────
+  // ההתאמות מחושבות רק כשטקסט החיפוש משתנה (ובטעינה), ולא אחרי שמירה:
+  // כך פתק לא נעלם מהרשימה תוך כדי עריכה.
+  const normalize = s => String(s || '').replace(/\u00a0/g, ' ').toLowerCase();
+
+  function computeMatches() {
+    const q = normalize(searchInp.value.trim());
+    if (!q) { matches = null; return; }
+    matches = new Set(notes.filter(n => {
+      // בפתק הפתוח עם שינויים שטרם נשמרו מחפשים במה שמוצג בעורך
+      const live = n.id === activeId && isDirty;
+      const title   = live ? noteTitleInp.value : n.title;
+      const content = live ? noteEditor.getValue().content : n.content;
+      return normalize(title).includes(q) || normalize(content).includes(q);
+    }).map(n => n.id));
+  }
+
+  function applySearch() {
+    computeMatches();
+    renderList();
+    updateToolbar();
+  }
+
+  const visibleNotes = () => matches ? notes.filter(n => matches.has(n.id)) : notes;
+
   function renderList() {
     notesList.innerHTML = '';
-    if (notes.length === 0) {
+    const shown = visibleNotes();
+    if (shown.length === 0) {
       notesList.innerHTML =
-        '<div style="padding:.8rem;font-size:.82rem;color:var(--text-muted);text-align:center;">אין רשימות עדיין</div>';
+        '<div style="padding:.8rem;font-size:.82rem;color:var(--text-muted);text-align:center;">' +
+        (matches ? 'לא נמצאו פתקים' : 'אין רשימות עדיין') + '</div>';
       return;
     }
-    notes.forEach((note, index) => {
+    shown.forEach(note => {
       const item  = document.createElement('div');
       item.className  = 'note-list-item' + (note.id === activeId ? ' active' : '');
       item.dataset.id = note.id;
+      item.title      = note.title || 'ללא כותרת';     // tooltip לכותרת ארוכה
 
       const title = document.createElement('span');
       title.className   = 'note-list-title';
       title.textContent = note.title || 'ללא כותרת';
 
-      const del = document.createElement('button');
-      del.className   = 'btn-danger btn';
-      del.textContent = '✕';
-      del.title       = 'מחיקה';
-      del.style.cssText = 'font-size:.72rem;padding:.15rem .35rem;opacity:0;transition:opacity 150ms;flex-shrink:0;';
-
-      // הזזה ברשימה — מופיעים במעבר עכבר, כמו כפתור המחיקה
-      const mini = (label, tip, disabled) => {
-        const b = document.createElement('button');
-        b.className   = 'btn btn-ghost';
-        b.textContent = label;
-        b.title       = tip;
-        b.disabled    = disabled;
-        b.style.cssText = 'font-size:.68rem;padding:.1rem .3rem;opacity:0;transition:opacity 150ms;flex-shrink:0;';
-        return b;
-      };
-      const up   = mini('▲', 'העלה', index === 0);
-      const down = mini('▼', 'הורד', index === notes.length - 1);
-      up.addEventListener('click',   e => { e.stopPropagation(); moveNote(note.id, -1); });
-      down.addEventListener('click', e => { e.stopPropagation(); moveNote(note.id, +1); });
-
-      const show = () => {
-        [up, down].forEach(b => b.style.opacity = b.disabled ? '.3' : '1');
-        del.style.opacity = '1';
-      };
-      const hide = () => {
-        [up, down, del].forEach(b => b.style.opacity = '0');
-      };
-      item.addEventListener('mouseenter', show);
-      item.addEventListener('mouseleave', hide);
-
-      del.addEventListener('click', async e => {
-        e.stopPropagation();
-        if (!await confirmDialog('למחוק את הפתק?')) return;
-        await deleteNote(note.id);
-      });
-
       item.addEventListener('click', async () => {
-        if (isDirty) await saveActive(false);
-        openNote(note.id);
+        if (await saveBeforeLeaving()) openNote(note.id);
       });
 
-      item.append(title, up, down, del);
+      item.append(title);
       notesList.appendChild(item);
     });
+  }
+
+  function updateToolbar() {
+    const i = notes.findIndex(n => n.id === activeId);
+    const canMove = i !== -1 && !matches;
+    upNoteBtn.disabled     = !canMove || i === 0;
+    downNoteBtn.disabled   = !canMove || i === notes.length - 1;
+    deleteNoteBtn.disabled = i === -1;
   }
 
   function openNote(id) {
@@ -163,7 +179,8 @@
     notesList.querySelectorAll('.note-list-item').forEach(el =>
       el.classList.toggle('active', parseInt(el.dataset.id, 10) === id)
     );
-    hideSaveIndicator();
+    resetSaveIndicator();
+    updateToolbar();
     noteEditor.focus();
   }
 
@@ -175,14 +192,18 @@
     notesList.querySelectorAll('.note-list-item').forEach(el =>
       el.classList.remove('active')
     );
+    resetSaveIndicator();
+    updateToolbar();
   }
 
   async function createNote() {
     await reorderChain;
-    if (isDirty) await saveActive(false);
+    if (!await saveBeforeLeaving()) return;
     try {
       const note = await API.createNote({ title: 'רשימה חדשה', content: '', html: null });
       notes.unshift(note);
+      searchInp.value = '';                     // שהפתק החדש יופיע ברשימה
+      matches = null;
       renderList();
       openNote(note.id);
       noteTitleInp.select();
@@ -194,23 +215,23 @@
   function markDirty() {
     isDirty = true;
     editVersion++;
-    hideSaveIndicator();
+    hideSavedMessage();
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => saveActive(true), 1500);
+    saveTimer = setTimeout(saveActive, 1500);
   }
 
   // ── שמירה ────────────────────────────────────────────────────
   // כל השמירות עוברות בטור: שמירה חדשה מתחילה רק אחרי שהקודמת הסתיימה.
   let saveChain = Promise.resolve(true);
 
-  function saveActive(showFeedback = false) {
-    const run = saveChain.then(() => doSave(showFeedback));
+  function saveActive() {
+    const run = saveChain.then(doSave);
     saveChain = run.catch(() => false);
     return run;                     // מחזיר true/false: האם הכל נשמר
   }
 
   // אף פעם לא זורק; מחזיר true אם אין מה לשמור או שהשמירה הצליחה
-  async function doSave(showFeedback) {
+  async function doSave() {
     if (!activeId || !isDirty) return true;
     clearTimeout(saveTimer);
 
@@ -229,7 +250,7 @@
       if (activeId === id && editVersion === version) isDirty = false;
 
       renderList();
-      if (showFeedback && !isDirty) showSaveIndicator();
+      if (saveFailed) resetSaveIndicator();
       return true;
     } catch (e) {
       console.error('saveActive:', e);
@@ -244,7 +265,21 @@
     clearTimeout(saveTimer);
     await reorderChain;
     if (!isDirty) { await saveChain; return true; }
-    return saveActive(false);
+    return saveActive();
+  }
+
+  // לפני מעבר לפתק אחר: שומרים עד שהכל נקי. false = השמירה נכשלה, נשארים כאן.
+  async function saveBeforeLeaving() {
+    while (activeId && isDirty) {
+      if (!await saveActive()) return false;
+    }
+    return true;
+  }
+
+  // Ctrl+S — אישור מוצג גם כשהכל כבר נשמר אוטומטית
+  async function saveManually() {
+    if (!activeId) return;
+    if (await saveActive() && !isDirty) showSaveIndicator();
   }
 
   let indicatorTimer = null;
@@ -253,26 +288,36 @@
     saveIndicator.style.color = 'var(--accent)';
     saveIndicator.classList.remove('hidden');
     clearTimeout(indicatorTimer);
-    indicatorTimer = setTimeout(hideSaveIndicator, 2000);
+    indicatorTimer = setTimeout(hideSavedMessage, 2000);
   }
   function showSaveError() {
+    saveFailed = true;
     saveIndicator.textContent = '⚠ השמירה נכשלה';
     saveIndicator.style.color = 'var(--danger)';
     saveIndicator.classList.remove('hidden');
-    clearTimeout(indicatorTimer);   // נשאר מוצג עד הקלדה או שמירה מוצלחת
+    clearTimeout(indicatorTimer);   // נשאר מוצג עד שמירה מוצלחת
   }
-  function hideSaveIndicator() { saveIndicator.classList.add('hidden'); }
+  function hideSavedMessage() { if (!saveFailed) saveIndicator.classList.add('hidden'); }
+  function resetSaveIndicator() {
+    saveFailed = false;
+    clearTimeout(indicatorTimer);
+    saveIndicator.classList.add('hidden');
+  }
 
   // ── סדר ידני ─────────────────────────────────────────────────
   // כתיבות הסדר רצות בטור, כל אחת עם הרשימה כפי שהיתה ברגע הלחיצה
   let reorderChain = Promise.resolve();
 
   function moveNote(id, delta) {
+    if (matches) return;              // הזזה בתוך רשימה מסוננת אינה מוגדרת
     const i = notes.findIndex(n => n.id === id);
     const j = i + delta;
     if (i === -1 || j < 0 || j >= notes.length) return;
     [notes[i], notes[j]] = [notes[j], notes[i]];
     renderList();
+    updateToolbar();
+    // שהפתק שהוזז יישאר בתצוגה (הכפתורים כבר לא צמודים אליו)
+    notesList.querySelector?.('.note-list-item.active')?.scrollIntoView?.({ block: 'nearest' });
     persistOrder();
   }
 
@@ -284,30 +329,37 @@
       } catch (e) {
         console.error('reorder:', e);
         alert('שגיאה בשמירת סדר הרשימות: ' + e);
-        try { notes = await API.getNotes(); renderList(); } catch (_) {}   // סנכרון מחדש
+        try { notes = await API.getNotes(); renderList(); updateToolbar(); } catch (_) {}   // סנכרון מחדש
       }
     });
     return reorderChain;
   }
 
   async function deleteActive() {
-    if (!activeId) return;
-    if (!await confirmDialog('למחוק את הפתק?')) return;
-    await deleteNote(activeId);
+    const note = notes.find(n => n.id === activeId);
+    if (!note) return;
+    // השם בשאלה: הכפתור מרוחק מהפתק, ובחיפוש ייתכן שהפתק כלל לא ברשימה
+    const name = noteTitleInp.value.trim() || 'ללא כותרת';
+    if (!await confirmDialog(`למחוק את הפתק "${name}"?`)) return;
+    await deleteNote(note.id);
   }
 
   async function deleteNote(id) {
+    clearTimeout(saveTimer);
     await reorderChain;
+    await saveChain;                  // שלא תרוץ שמירה על פתק שנמחק
     try {
       await API.deleteNote(id);
       notes = notes.filter(n => n.id !== id);
       if (activeId === id) {
         isDirty = false;
-        clearTimeout(saveTimer);
-        notes.length > 0 ? openNote(notes[0].id) : showEmpty();
+        const next = visibleNotes()[0];
+        next ? openNote(next.id) : showEmpty();
       }
       renderList();
+      updateToolbar();
     } catch (e) {
+      if (isDirty) saveTimer = setTimeout(saveActive, 1500);
       alert('שגיאה במחיקה: ' + e);
     }
   }
@@ -324,7 +376,10 @@
     notesList.textContent = '';
     noteTitleInp.value    = '';
     if (noteEditor) noteEditor.clear();
-    hideSaveIndicator();
+    searchInp.value = '';
+    matches = null;
+    resetSaveIndicator();
+    updateToolbar();
     noteEmpty.classList.remove('hidden');
     noteEditArea.classList.add('hidden');
   }
