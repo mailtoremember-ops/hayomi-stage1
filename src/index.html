@@ -86,6 +86,14 @@
 
       <!-- ══ היסטוריה ══════════════════════════════════════════ -->
       <div id="tab-history" class="tab-content hidden">
+        <div class="history-toolbar">
+          <button type="button" id="history-filter-toggle" class="icon-btn filter-toggle-btn"
+                  title="הסתר חיפוש" aria-label="הסתר חיפוש"
+                  aria-expanded="true" aria-controls="history-filters"></button>
+          <span class="text-muted">חיפוש וסינון</span>
+        </div>
+        <div class="filters-collapse" id="history-filters">
+         <div class="filters-collapse-inner">
         <div class="search-bar">
 
           <!-- שורה 1: חיפוש טקסט רחב, מרוכז -->
@@ -115,6 +123,8 @@
             <button class="search-clear-btn" id="search-clear" title="נקה חיפוש">✕</button>
           </div>
 
+        </div>
+         </div>
         </div>
         <div id="history-entries"></div>
       </div>

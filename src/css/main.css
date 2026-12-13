@@ -333,7 +333,44 @@ body {
 .rating-popup button:hover { background: var(--accent-light); }
 
 /* ══ היסטוריה — search bar נקי ══════════════════════════ */
-#tab-history { height: 100%; overflow-y: auto; padding: 1.2rem; }
+/* הטאב עצמו לא גולל: שורת החיפוש קבועה למעלה, ורק #history-entries גולל.
+   (#tab-history חזק מ-.tab-content; ‎.hidden עם !important ממשיך להסתיר) */
+#tab-history {
+  height: 100%; overflow: hidden; padding: .8rem 1.2rem 0;
+  display: flex; flex-direction: column;
+}
+.history-toolbar {
+  display: flex; align-items: center; gap: .5rem;
+  margin-bottom: .4rem; flex-shrink: 0;
+}
+.filter-toggle-btn { position: relative; }
+.filter-toggle-btn.active { background: var(--accent-light); color: var(--accent); }
+/* נקודה: הפאנל סגור ויש סינון פעיל (כמו על כפתור התגית ב-composer) */
+.filter-toggle-btn.has-filter::after {
+  content: ''; position: absolute; top: 4px; left: 4px;
+  width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+}
+/* פתיחה/סגירה באנימציית גובה: grid 1fr ↔ 0fr. visibility מוסתר בסוף הסגירה
+   כדי שהשדות לא יישארו נגישים במקלדת */
+.filters-collapse {
+  display: grid; grid-template-rows: 1fr; flex-shrink: 0;
+  visibility: visible; opacity: 1;
+  transition: grid-template-rows 200ms ease, opacity 200ms ease;
+}
+.filters-collapse.collapsed {
+  grid-template-rows: 0fr; opacity: 0; visibility: hidden;
+  transition: grid-template-rows 200ms ease, opacity 200ms ease, visibility 0s linear 200ms;
+}
+/* ריפוד אופקי מפצה על חיתוך הצל של הכרטיס */
+.filters-collapse-inner { min-height: 0; overflow: hidden; padding: 0 4px; margin: 0 -4px; }
+@media (prefers-reduced-motion: reduce) {
+  .filters-collapse, .filters-collapse.collapsed { transition: none; }
+}
+/* אזור הגלילה; שוליים שליליים מציבים את פס הגלילה בקצה החלון */
+#history-entries {
+  flex: 1; min-height: 0; overflow-y: auto;
+  margin: 0 -1.2rem; padding: 0 1.2rem 1.2rem;
+}
 
 .search-bar {
   background: var(--surface); border: 1px solid var(--border);

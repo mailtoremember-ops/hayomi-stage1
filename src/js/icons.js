@@ -9,6 +9,7 @@
   }
 
   const Icons = {
+    search: svg('<circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/>'),
     tag:    svg('<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/>' +
                 '<line x1="7" y1="7" x2="7.01" y2="7"/>'),
     send:   svg('<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>', 2.5),

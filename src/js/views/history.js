@@ -1,7 +1,9 @@
-// history.js v5
+// history.js v6
 // • כל הסינונים (כולל טון) מתבצעים ב-backend; הטון הוא חלק מהנתונים המוצפנים
 // • הקיבוץ לפי היום המקומי השמור ברשומה (day)
 // • רינדור בחלקים: לא מציירים אלפי כרטיסים בבת אחת, אלא ממשיכים בגלילה
+// • שורת החיפוש קבועה למעלה; רק הרשומות גוללות (#history-entries הוא אזור הגלילה)
+// • פאנל החיפוש נפתח ונסגר מכפתור בסרגל; נקודה על הכפתור כשהפאנל סגור ויש סינון פעיל
 // • clear() — מנקה תוצאות וחיפוש בנעילה
 
 (function () {
@@ -13,6 +15,8 @@
   const searchTo    = document.getElementById('search-to');
   const clearBtn    = document.getElementById('search-clear');
   const container   = document.getElementById('history-entries');
+  const toggleBtn   = document.getElementById('history-filter-toggle');
+  const filtersWrap = document.getElementById('history-filters');
 
   // לכל תאריך: כפתור גלוי עם טקסט ברור, ושדה date מוסתר שמחזיק את הערך
   const dateFields = [searchFrom, searchTo].map(input => {
@@ -28,11 +32,16 @@
   let nextGroup   = 0;
   let sentinel    = null;
   let observer    = null;
+  let filtersOpen = true;           // ברירת מחדל: פתוח (החיפוש הוא הפעולה העיקרית בטאב)
 
   let initialized = false;
   function initOnce() {
     if (initialized) return;
     initialized = true;
+
+    toggleBtn.innerHTML = window.Icons.search;
+    toggleBtn.addEventListener('click', () => setFiltersOpen(!filtersOpen));
+    syncFilterState();
 
     searchText.addEventListener('input',  () => debounceSearch());
     searchCat.addEventListener('input',   () => debounceSearch());
@@ -53,6 +62,34 @@
       syncDateButtons();
       doSearch();
     });
+  }
+
+  // ── פאנל החיפוש: פתיחה/סגירה ────────────────────────────────
+  function hasActiveFilter() {
+    return !!(searchText.value.trim() || searchCat.value.trim() ||
+              searchTone.value || searchFrom.value || searchTo.value);
+  }
+
+  // מצב הכפתור והפאנל נגזר כולו מ-filtersOpen ומערכי השדות
+  function syncFilterState() {
+    filtersWrap.classList.toggle('collapsed', !filtersOpen);
+    toggleBtn.classList.toggle('active', filtersOpen);
+    // נקודה: הפאנל סגור והרשימה מסוננת — כדי שלא יחשבו שרשומות חסרות
+    toggleBtn.classList.toggle('has-filter', !filtersOpen && hasActiveFilter());
+    const label = filtersOpen ? 'הסתר חיפוש' : 'הצג חיפוש';
+    toggleBtn.title = label;
+    toggleBtn.setAttribute('aria-label', label);
+    toggleBtn.setAttribute('aria-expanded', String(filtersOpen));
+  }
+
+  function setFiltersOpen(open) {
+    filtersOpen = open;
+    syncFilterState();
+    if (open) {
+      searchText.focus({ preventScroll: true });
+    } else if (filtersWrap.contains(document.activeElement)) {
+      toggleBtn.focus({ preventScroll: true });   // שהפוקוס לא ילך לאיבוד עם השדה שהוסתר
+    }
   }
 
   function syncDateButtons() {
@@ -85,6 +122,7 @@
 
   async function doSearch() {
     const token = ++searchToken;
+    syncFilterState();
     showMessage('טוען...');
     const params = {
       query:    searchText.value.trim() || null,
@@ -112,6 +150,7 @@
   function render(entries) {
     stopObserving();
     container.textContent = '';
+    container.scrollTop = 0;
     groups    = [];
     nextGroup = 0;
     if (entries.length === 0) {
@@ -156,9 +195,11 @@
       return;
     }
     if (!observer) {
+      // root = אזור הגלילה עצמו: הגלילה כבר לא של החלון, ובלי זה ה-rootMargin
+      // לא היה מקדים את הטעינה מעבר לקצה הנראה של האזור
       observer = new IntersectionObserver(items => {
         if (items.some(i => i.isIntersecting)) renderMore();
-      }, { rootMargin: '600px' });
+      }, { root: container, rootMargin: '600px' });
     }
     observer.observe(sentinel);
   }
@@ -215,10 +256,13 @@
 
   async function deleteEntry(id) {
     if (!await confirmDialog('למחוק את הרשומה?')) return;
+    // מחיקה לא צריכה להקפיץ את הגלילה לראש: זוכרים מיקום ומשחזרים אחרי הרינדור מחדש
+    const keep = container.scrollTop;
     try {
       await API.deleteEntry(id);
       window.JournalView?.invalidate?.();   // מסך היומן שומר רשומות במטמון
       await doSearch();
+      container.scrollTop = keep;
     } catch (e) {
       alert('שגיאה במחיקה: ' + e);
     }
@@ -238,6 +282,7 @@
     searchFrom.value = '';
     searchTo.value   = '';
     syncDateButtons();
+    if (initialized) syncFilterState();
   }
 
   window.HistoryView = { load, clear };
