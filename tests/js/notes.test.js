@@ -1,3 +1,4 @@
+
 // בדיקות לוגיקת השמירה של הפתקים (notes.js) מול DOM מדומה פשוט.
 // תופס את שני באגי "אובדן עריכות": הקלדה בזמן שמירה, וטעינה מחדש עם שינויים תלויים.
 const test   = require('node:test');
@@ -531,5 +532,35 @@ test('סגירה אחרי כשל בשמירה: שואלים, ו"ביטול" מש
     assert.strictEqual(win.asked.length, 1);
     assert.deepStrictEqual(win.invoked, ['close_ack']);
   } finally { console.error = origError; }
+  env.NotesView.clear();
+});
+
+test('סגירה: רשומה ביומן שלא נשמרה — שואלים, ו"ביטול" משאיר את החלון פתוח', async () => {
+  const { env } = await openFirst({ notes: three, updateNote: save });
+  env.ctx.JournalView = { isDirty: () => true };
+  const win = withTauri(env, { confirm: false });
+  await win.close();
+  assert.strictEqual(win.asked.length, 1);
+  assert.deepStrictEqual(win.invoked, ['close_ack']);
+  env.NotesView.clear();
+});
+
+test('סגירה: רשומה ביומן שלא נשמרה — אישור סוגר את החלון', async () => {
+  const { env } = await openFirst({ notes: three, updateNote: save });
+  env.ctx.JournalView = { isDirty: () => true };
+  const win = withTauri(env, { confirm: true });
+  await win.close();
+  assert.strictEqual(win.asked.length, 1);
+  assert.deepStrictEqual(win.invoked, ['close_ack', 'close_window']);
+  env.NotesView.clear();
+});
+
+test('סגירה: יומן נקי (או בלי isDirty) — סוגרים בלי לשאול', async () => {
+  const { env } = await openFirst({ notes: three, updateNote: save });
+  env.ctx.JournalView = { isDirty: () => false };
+  const win = withTauri(env);
+  await win.close();
+  assert.strictEqual(win.asked.length, 0);
+  assert.deepStrictEqual(win.invoked, ['close_ack', 'close_window']);
   env.NotesView.clear();
 });

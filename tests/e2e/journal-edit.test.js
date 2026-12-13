@@ -1,3 +1,4 @@
+
 // בדיקות קצה-לקצה לעריכה במקום ול-composer, מול index.html האמיתי ו-mock.js ב-jsdom.
 // לא רצות ב-CI (ה-glob שם הוא tests/js/*.test.js): jsdom אינו תלות של הפרויקט.
 // הרצה:  npm i --no-save jsdom  &&  TZ=Asia/Jerusalem node --test tests/e2e/
@@ -284,4 +285,35 @@ suite('טאב היומן הוא flex (אחרת אזור הרשומות לא גו
   t.click(t.$('.tab-btn[data-tab="history"]'));
   await t.sleep(100);
   assert.strictEqual(t.w.getComputedStyle(tab).display, 'none');
+});
+
+suite('טיוטה בפאנל נשמרת אחרי סגירה בלי שליחה, ו-isDirty משקף אותה', async () => {
+  const t = await boot();
+  const panel = t.$('#entry-panel');
+  assert.strictEqual(t.w.JournalView.isDirty(), false);
+  t.click(t.$('#journal-fab'));
+  t.type(t.$('.rte-area', panel), 'טיוטה שלא נשלחה');
+  assert.strictEqual(t.w.JournalView.isDirty(), true);
+  t.key(t.w.document, 'Escape');                         // סוגר את הפאנל
+  assert.ok(panel.classList.contains('panel-hidden'));
+  t.click(t.$('#journal-fab'));                          // פותחים שוב
+  assert.strictEqual(t.$('.rte-area', panel).textContent, 'טיוטה שלא נשלחה');
+  // אחרי שליחה — הטיוטה מתנקה והמצב נקי
+  const before = t.$$('#journal-entries .entry-card').length;
+  t.click(t.$('.submit-btn', panel));
+  await t.until(() => t.$$('#journal-entries .entry-card').length === before + 1, 'added');
+  assert.strictEqual(t.w.JournalView.isDirty(), false);
+  t.click(t.$('#journal-fab'));
+  assert.strictEqual(t.$('.rte-area', panel).textContent, '');
+  assert.deepStrictEqual(t.errors, []);
+});
+
+suite('עריכה במקום שלא נשמרה נחשבת מלוכלכת', async () => {
+  const t = await boot();
+  const card = await addViaPanel(t, 'מקורי');
+  t.click(t.$('button[aria-label="עריכה"]', card));
+  const ed = await t.until(() => t.$('.entry-card.editing'), 'editing');
+  assert.strictEqual(t.w.JournalView.isDirty(), false);
+  t.type(t.$('.rte-area', ed), 'שונה');
+  assert.strictEqual(t.w.JournalView.isDirty(), true);
 });

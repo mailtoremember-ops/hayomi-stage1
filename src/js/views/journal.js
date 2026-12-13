@@ -1,3 +1,4 @@
+
 // journal.js v7
 // • טעינה לפי יום (שאילתה על אינדקס, מפענחת רק את היום המוצג)
 // • מטמון של היום המוצג ושני הימים הסמוכים — מעבר בין ימים מיידי
@@ -121,7 +122,8 @@
     entryPanel.classList.remove('panel-hidden');
     panelOverlay.classList.remove('hidden');
     fab.classList.add('fab-open');
-    composer.clear();
+    // הטיוטה נשמרת בין פתיחות (Esc / לחיצה על הרקע לא מוחקות טקסט);
+    // הניקוי נעשה רק אחרי הוספה מוצלחת (addEntry) או בנעילה (clear)
     setTimeout(() => composer.focus(), 50);
   }
 
@@ -288,6 +290,7 @@
       list.push(entry);
       list.sort(byTime);
       dayCache.set(key, list);
+      composer.clear();
       closePanel();
       if (dayKey(currentDate) === key) {
         renderEntries(list);
@@ -419,11 +422,19 @@
     closePanel();
   }
 
+  // יש טקסט שעוד לא נשמר: טיוטה בפאנל, או עריכה במקום שלא נשמרה
+  function isDirty() {
+    return !!((composer && composer.isDirty()) ||
+              (editing && editing.composer.isDirty()));
+  }
+
   // נקרא כשהרשומות השתנו מחוץ למסך הזה (למשל מחיקה בהיסטוריה)
   function invalidate() {
     dayCache.clear();
   }
 
-  window.JournalView = { load, clear, invalidate };
+  window.JournalView = { load, clear, invalidate, isDirty };
 
 })();
+
+
