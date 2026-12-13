@@ -1,6 +1,6 @@
 // editor.js v1 — עורך טקסט קטן על contenteditable, בלי ספריות.
 //
-// • mode 'entry': הדגשה בלבד (כפתור אחד + Ctrl+B) — לרשומות יומן
+// • mode 'entry': הדגשה בלבד, ב-Ctrl+B וללא כפתורים — לרשומות יומן
 // • mode 'note' : הדגשה, נטוי, קו תחתון, שלושה גדלים, רשימות — לפתקים
 //
 // העורך עצמו לא סומך על ה-DOM: כל קריאה של התוכן עוברת דרך Sanitize.clean
@@ -9,15 +9,12 @@
 //
 // שימוש:
 //   const ed = Editor.create(hostElement, { mode, placeholder, onInput, className });
-//   toolbarHost (לא חובה): אלמנט חיצוני לסרגל הכפתורים, במקום מעל אזור הכתיבה
 //   ed.getValue()  → { content (טקסט רגיל), html (מנוקה, או null אם אין עיצוב), empty }
 //   ed.setValue({ content, html })      ed.clear()      ed.focus()
 (function () {
 
   const BUTTONS = {
-    entry: [
-      { cmd: 'bold', label: 'B', title: 'הדגשה (Ctrl+B)', cls: 'rte-b', state: true },
-    ],
+    entry: [],
     note: [
       { cmd: 'bold',      label: 'B', title: 'הדגשה (Ctrl+B)',   cls: 'rte-b', state: true },
       { cmd: 'italic',    label: 'I', title: 'נטוי (Ctrl+I)',    cls: 'rte-i', state: true },
@@ -79,7 +76,7 @@
       if (def.state) stateButtons.push({ cmd: def.cmd, el: btn });
     });
 
-    (opts.toolbarHost || root).appendChild(toolbar);
+    if (BUTTONS[mode].length) root.appendChild(toolbar);
     root.appendChild(area);
     host.textContent = '';
     host.appendChild(root);

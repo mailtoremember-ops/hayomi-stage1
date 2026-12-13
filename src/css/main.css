@@ -171,10 +171,10 @@ body {
   width: min(480px, calc(100% - 48px));
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 16px;
   box-shadow: var(--shadow-lg);
-  padding: .85rem;
-  display: flex; flex-direction: column; gap: .6rem;
+  padding: .8rem .85rem .65rem;
+  display: flex; flex-direction: column; gap: .5rem;
   z-index: 20;
   transform-origin: bottom right;
   transition: opacity var(--transition), transform var(--transition);
@@ -182,7 +182,6 @@ body {
 .entry-panel.panel-hidden {
   opacity: 0; transform: scale(.95) translateY(8px); pointer-events: none;
 }
-.panel-input-row { display: flex; align-items: flex-end; gap: .5rem; }
 .chat-textarea {
   flex: 1; resize: none; overflow-y: auto;
   max-height: 220px; min-height: 40px;
@@ -201,25 +200,42 @@ body {
   background: var(--text); color: #fff; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   transition: background var(--transition), transform var(--transition);
-  margin-bottom: 2px;
 }
 .submit-btn:hover  { background: #333; }
 .submit-btn:active { transform: scale(.9); }
 .submit-btn:disabled { opacity: .4; cursor: not-allowed; }
-.panel-meta-trigger { display: flex; align-items: center; gap: .4rem; }
+/* התיבה עצמה היא אזור הכתיבה — בלי מסגרת פנימית */
+.entry-panel:focus-within { border-color: #cbcac5; }
+.entry-panel .rte-entry .rte-area {
+  border: none; min-height: 56px; padding: .1rem .2rem;
+}
+.composer-bar { display: flex; align-items: center; gap: .5rem; }
+.composer-actions {
+  display: flex; align-items: center; gap: .65rem;
+  margin-inline-start: auto;
+}
 .meta-toggle-btn {
-  display: inline-flex; align-items: center; gap: .3rem;
-  border: none; background: transparent;
-  color: var(--text-muted); font-size: .78rem; font-family: var(--font);
-  cursor: pointer; padding: .2rem .4rem;
-  border-radius: var(--radius-sm);
+  position: relative; flex-shrink: 0; width: 34px; height: 34px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; background: transparent; color: var(--text-muted);
+  border-radius: var(--radius-sm); cursor: pointer;
   transition: background var(--transition), color var(--transition);
 }
-.meta-toggle-btn:hover  { background: var(--surface-2); color: var(--text); }
-.meta-toggle-btn.active { color: var(--accent); }
-.panel-meta-row {
-  display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
-  padding-top: .3rem; border-top: 1px solid var(--border);
+.meta-toggle-btn:hover,
+.meta-toggle-btn.active { background: var(--surface-2); color: var(--text); }
+/* נקודה: נבחרו ערכים והשורה סגורה */
+.meta-toggle-btn.has-selection::after {
+  content: ''; position: absolute; top: 6px; left: 6px;
+  width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+}
+.panel-meta-row { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.panel-meta-row .rating-btn,
+.panel-meta-row .cat-text-input { border-radius: 20px; }
+.tone-popup {
+  position: absolute; bottom: 110%; right: 0; z-index: 100;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-md);
+  padding: .4rem; white-space: nowrap;
 }
 
 /* ── כרטיסי רשומה ───────────────────────────────────────── */

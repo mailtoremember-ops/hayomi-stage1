@@ -42,10 +42,10 @@ const key = (code, extra = {}) => {
 };
 const buttons = ed => ed.el.children[0].children.filter(c => c.className && c.className.startsWith('rte-btn'));
 
-test('סרגל הכלים: רשומה — כפתור אחד (הדגשה); פתק — שמונה כפתורים כולל גדלים ורשימות', () => {
+test('סרגל הכלים: רשומה — ללא כפתורים; פתק — שמונה כפתורים כולל גדלים ורשימות', () => {
   const { make } = setup();
   const entry = make('entry').ed, note = make('note').ed;
-  assert.deepStrictEqual(buttons(entry).map(b => b.title), ['הדגשה (Ctrl+B)']);
+  assert.strictEqual(buttons(entry).length, 0);
   assert.strictEqual(buttons(note).length, 8);
   assert.deepStrictEqual(buttons(note).map(b => b.title).slice(0, 3),
     ['הדגשה (Ctrl+B)', 'נטוי (Ctrl+I)', 'קו תחתון (Ctrl+U)']);

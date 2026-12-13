@@ -267,11 +267,23 @@
   };
 
   // ── helpers: rating popup ────────────────────────────────────
-  window.initRatingPopup = function (triggerBtn, popup, onChange) {
+  // פותח/סוגר חלון קטן מעל כפתור; רק חלון אחד פתוח בכל רגע
+  const POPUPS = '.rating-popup, .tone-popup';
+  window.closePopups = function (except) {
+    document.querySelectorAll(POPUPS).forEach(p => {
+      if (p !== except) p.classList.add('hidden');
+    });
+  };
+  window.initPopupToggle = function (triggerBtn, popup) {
     triggerBtn.addEventListener('click', e => {
       e.stopPropagation();
+      window.closePopups(popup);
       popup.classList.toggle('hidden');
     });
+  };
+
+  window.initRatingPopup = function (triggerBtn, popup, onChange) {
+    window.initPopupToggle(triggerBtn, popup);
     popup.querySelectorAll('button').forEach(btn => {
       btn.addEventListener('click', e => {
         e.stopPropagation();
@@ -305,7 +317,7 @@
   };
 
   document.addEventListener('click', e => {
-    document.querySelectorAll('.rating-popup:not(.hidden)').forEach(popup => {
+    document.querySelectorAll(POPUPS).forEach(popup => {
       if (!popup.contains(e.target) && e.target !== popup.previousElementSibling)
         popup.classList.add('hidden');
     });

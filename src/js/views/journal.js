@@ -25,7 +25,8 @@
   const toneContainer = document.querySelector('#tab-journal .tone-selector');
   const metaToggle    = document.getElementById('meta-toggle');
   const metaRow       = document.getElementById('meta-row');
-  const metaTrigger   = document.querySelector('.panel-meta-trigger');
+  const toneBtn       = document.getElementById('tone-btn');
+  const tonePopup     = document.getElementById('tone-popup');
 
   const editModal       = document.getElementById('edit-modal');
   const editHost        = document.getElementById('edit-entry-editor');
@@ -76,12 +77,15 @@
     if (initialized) return;
     initialized = true;
 
-    entryEditor = window.Editor.create(entryHost, {
-      mode: 'entry', placeholder: 'כתוב משהו…', toolbarHost: metaTrigger,
-    });
+    entryEditor = window.Editor.create(entryHost, { mode: 'entry', placeholder: 'כתוב משהו…' });
     editEditor  = window.Editor.create(editHost,  { mode: 'entry', className: 'rte-modal' });
 
-    window.initToneSelector(toneContainer, t => { newTone = t; });
+    window.initPopupToggle(toneBtn, tonePopup);
+    window.initToneSelector(toneContainer, t => {
+      newTone = t;
+      renderToneButton();
+      tonePopup.classList.add('hidden');
+    });
     window.initRatingPopup(ratingBtn, ratingPopup, v => { newRating = v; });
     window.initToneSelector(editToneSel, t => { editTone = t; });
     window.initRatingPopup(editRatingBtn, editRatingPopup, v => { editRating = v; });
@@ -112,6 +116,8 @@
       metaOpen = !metaOpen;
       metaRow.classList.toggle('hidden', !metaOpen);
       metaToggle.classList.toggle('active', metaOpen);
+      window.closePopups();
+      renderSelectionDot();
     });
 
     // Enter = שורה חדשה בלבד, שליחה רק עם כפתור
@@ -153,6 +159,19 @@
     }
   }
 
+  // ── אופי ─────────────────────────────────────────────────────
+  // הכפתור מציג את הבחירה, בצבע שלה
+  function renderToneButton() {
+    const chosen = newTone && toneContainer.querySelector(`[data-tone="${newTone}"]`);
+    toneBtn.textContent = chosen ? chosen.textContent : 'אופי';
+    toneBtn.className   = 'tone-btn' + (chosen ? ` active-${newTone}` : '');
+  }
+
+  function renderSelectionDot() {
+    const hasValue = !!(newTone || newRating || catInput.value.trim());
+    metaToggle.classList.toggle('has-selection', !metaOpen && hasValue);
+  }
+
   // ── panel ────────────────────────────────────────────────────
   function togglePanel() { panelOpen ? closePanel() : openPanel(); }
 
@@ -170,6 +189,9 @@
     metaToggle.classList.remove('active');
     toneContainer.querySelectorAll('.tone-btn').forEach(b => b.className = 'tone-btn');
     window.setRatingBtn(ratingBtn, null);
+    renderToneButton();
+    renderSelectionDot();
+    window.closePopups();
     setTimeout(() => entryEditor.focus(), 50);
   }
 
