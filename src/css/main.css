@@ -21,7 +21,7 @@
   --topbar-h:     48px;
   --fab-size:     44px;
   --fab-bottom:   24px;
-  --fab-left:     24px;
+  --fab-right:    24px;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -126,7 +126,7 @@ body {
   font-size: 1.1rem !important; line-height: 1; flex-shrink: 0;
 }
 .date-nav-center {
-  text-align: center; cursor: pointer; min-width: 230px;
+  position: relative; text-align: center; cursor: pointer; min-width: 230px;
   padding: .15rem .4rem; border-radius: var(--radius-sm);
   transition: background var(--transition);
 }
@@ -147,7 +147,7 @@ body {
 /* ── FAB ────────────────────────────────────────────────── */
 .journal-fab {
   position: absolute;
-  bottom: var(--fab-bottom); left: var(--fab-left);
+  bottom: var(--fab-bottom); right: var(--fab-right);
   width: var(--fab-size); height: var(--fab-size);
   border-radius: 50%; border: none;
   background: var(--text); color: #fff;
@@ -167,7 +167,7 @@ body {
 .entry-panel {
   position: absolute;
   bottom: calc(var(--fab-bottom) + var(--fab-size) + 10px);
-  left: var(--fab-left);
+  right: var(--fab-right);
   width: min(480px, calc(100% - 48px));
   background: var(--surface);
   border: 1px solid var(--border);
@@ -176,7 +176,7 @@ body {
   padding: .85rem;
   display: flex; flex-direction: column; gap: .6rem;
   z-index: 20;
-  transform-origin: bottom left;
+  transform-origin: bottom right;
   transition: opacity var(--transition), transform var(--transition);
 }
 .entry-panel.panel-hidden {
@@ -206,7 +206,7 @@ body {
 .submit-btn:hover  { background: #333; }
 .submit-btn:active { transform: scale(.9); }
 .submit-btn:disabled { opacity: .4; cursor: not-allowed; }
-.panel-meta-trigger { display: flex; }
+.panel-meta-trigger { display: flex; align-items: center; gap: .4rem; }
 .meta-toggle-btn {
   display: inline-flex; align-items: center; gap: .3rem;
   border: none; background: transparent;
@@ -370,9 +370,17 @@ body {
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   padding: .36rem .5rem; font-size: .82rem; font-family: var(--font);
   background: var(--surface); color: var(--text);
-  outline: none; transition: border-color var(--transition); width: 124px;
+  outline: none; transition: border-color var(--transition); min-width: 110px;
+  cursor: pointer;
 }
+.date-input:not(.has-value) { color: var(--text-muted); }
 .date-input:focus { border-color: var(--accent); }
+/* שדה התאריך המקורי מוסתר ומשמש רק כמחזיק ערך וכלוח שנה */
+.date-field  { position: relative; display: inline-flex; }
+.date-native {
+  position: absolute; bottom: 0; right: 0; width: 100%; height: 0;
+  border: 0; padding: 0; opacity: 0; pointer-events: none;
+}
 
 /* כפתור נקה — X עדין */
 .search-clear-btn {

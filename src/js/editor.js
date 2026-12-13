@@ -9,6 +9,7 @@
 //
 // שימוש:
 //   const ed = Editor.create(hostElement, { mode, placeholder, onInput, className });
+//   toolbarHost (לא חובה): אלמנט חיצוני לסרגל הכפתורים, במקום מעל אזור הכתיבה
 //   ed.getValue()  → { content (טקסט רגיל), html (מנוקה, או null אם אין עיצוב), empty }
 //   ed.setValue({ content, html })      ed.clear()      ed.focus()
 (function () {
@@ -78,7 +79,7 @@
       if (def.state) stateButtons.push({ cmd: def.cmd, el: btn });
     });
 
-    root.appendChild(toolbar);
+    (opts.toolbarHost || root).appendChild(toolbar);
     root.appendChild(area);
     host.textContent = '';
     host.appendChild(root);

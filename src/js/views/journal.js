@@ -25,6 +25,7 @@
   const toneContainer = document.querySelector('#tab-journal .tone-selector');
   const metaToggle    = document.getElementById('meta-toggle');
   const metaRow       = document.getElementById('meta-row');
+  const metaTrigger   = document.querySelector('.panel-meta-trigger');
 
   const editModal       = document.getElementById('edit-modal');
   const editHost        = document.getElementById('edit-entry-editor');
@@ -75,7 +76,9 @@
     if (initialized) return;
     initialized = true;
 
-    entryEditor = window.Editor.create(entryHost, { mode: 'entry', placeholder: 'כתוב משהו…' });
+    entryEditor = window.Editor.create(entryHost, {
+      mode: 'entry', placeholder: 'כתוב משהו…', toolbarHost: metaTrigger,
+    });
     editEditor  = window.Editor.create(editHost,  { mode: 'entry', className: 'rte-modal' });
 
     window.initToneSelector(toneContainer, t => { newTone = t; });
@@ -98,10 +101,6 @@
       if (dayKey(chosen) > dayKey(new Date())) return;
       currentDate = chosen;
       pinnedToday = dayKey(chosen) === dayKey(new Date());
-      // מחזיר datepicker למצב נסתר
-      datePickerInp.style.pointerEvents = 'none';
-      datePickerInp.style.width  = '1px';
-      datePickerInp.style.height = '1px';
       showCurrent();
     });
 
@@ -140,20 +139,10 @@
     showCurrent();
   }
 
-  // ── datepicker — מוצב מתחת לאזור התאריך ──────────────────────
+  // ── datepicker ───────────────────────────────────────────────
+  // השדה יושב קבוע מתחת לתאריך (CSS). הזזה שלו מיד לפני showPicker לא נקלטת
+  // בזמן, והלוח היה נפתח בפעם הראשונה במקום הלא נכון.
   function openDatePicker() {
-    const center = document.querySelector('.date-nav-center');
-    const rect   = center.getBoundingClientRect();
-    const midX   = rect.left + rect.width / 2;
-
-    datePickerInp.style.position      = 'fixed';
-    datePickerInp.style.top           = rect.bottom + 'px';
-    datePickerInp.style.left          = midX + 'px';
-    datePickerInp.style.width         = '0';
-    datePickerInp.style.height        = '0';
-    datePickerInp.style.opacity       = '0';
-    datePickerInp.style.pointerEvents = 'auto';
-
     datePickerInp.max   = dayKey(new Date());
     datePickerInp.value = dayKey(currentDate);
 

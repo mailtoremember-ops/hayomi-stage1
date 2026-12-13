@@ -14,6 +14,12 @@
   const clearBtn    = document.getElementById('search-clear');
   const container   = document.getElementById('history-entries');
 
+  // לכל תאריך: כפתור גלוי עם טקסט ברור, ושדה date מוסתר שמחזיק את הערך
+  const dateFields = [searchFrom, searchTo].map(input => {
+    const btn = input.previousElementSibling;
+    return { input, btn, placeholder: btn.textContent };
+  });
+
   const CHUNK = 40;                 // כמה כרטיסים לצייר בכל פעם
 
   let searchTimer = null;
@@ -31,8 +37,12 @@
     searchText.addEventListener('input',  () => debounceSearch());
     searchCat.addEventListener('input',   () => debounceSearch());
     searchTone.addEventListener('change', () => doSearch());
-    searchFrom.addEventListener('change', () => doSearch());
-    searchTo.addEventListener('change',   () => doSearch());
+    dateFields.forEach(({ input, btn }) => {
+      btn.addEventListener('click', () => {
+        try { input.showPicker(); } catch { input.click(); }
+      });
+      input.addEventListener('change', () => { syncDateButtons(); doSearch(); });
+    });
 
     clearBtn.addEventListener('click', () => {
       searchText.value  = '';
@@ -40,7 +50,17 @@
       searchTone.value  = '';
       searchFrom.value  = '';
       searchTo.value    = '';
+      syncDateButtons();
       doSearch();
+    });
+  }
+
+  function syncDateButtons() {
+    dateFields.forEach(({ input, btn, placeholder }) => {
+      btn.textContent = input.value
+        ? btn.dataset.prefix + window.toGregorianShort(new Date(input.value + 'T12:00:00'))
+        : placeholder;
+      btn.classList.toggle('has-value', !!input.value);
     });
   }
 
@@ -220,6 +240,7 @@
     searchTone.value = '';
     searchFrom.value = '';
     searchTo.value   = '';
+    syncDateButtons();
   }
 
   window.HistoryView = { load, clear };

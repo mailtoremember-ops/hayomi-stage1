@@ -117,8 +117,9 @@
     sidebarOpen = !sidebarOpen;
     notesSidebar.style.display            = sidebarOpen ? '' : 'none';
     notesLayout.style.gridTemplateColumns = sidebarOpen ? '220px 1fr' : '1fr';
-    sidebarToggle.textContent = sidebarOpen ? '◀' : '▶';
-    sidebarToggle.title       = sidebarOpen ? 'סגור רשימה' : 'פתח רשימה';
+    const label = sidebarOpen ? 'סגור רשימה' : 'פתח רשימה';
+    sidebarToggle.title = label;
+    sidebarToggle.setAttribute('aria-label', label);
   }
 
   async function load() {
