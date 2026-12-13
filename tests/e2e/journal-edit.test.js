@@ -276,3 +276,12 @@ suite('טיוטה בפאנל ועריכה בכרטיס בלתי תלויות: ש
   assert.strictEqual(t.$('#entry-panel .rating-btn').textContent, 'דירוג');
   assert.strictEqual(t.$('.rating-btn', ed).textContent, '9');
 });
+
+suite('טאב היומן הוא flex (אחרת אזור הרשומות לא גולל), ונעלם כשעוברים טאב', async () => {
+  const t = await boot();
+  const tab = t.$('#tab-journal');
+  assert.strictEqual(t.w.getComputedStyle(tab).display, 'flex');
+  t.click(t.$('.tab-btn[data-tab="history"]'));
+  await t.sleep(100);
+  assert.strictEqual(t.w.getComputedStyle(tab).display, 'none');
+});

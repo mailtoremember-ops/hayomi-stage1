@@ -47,3 +47,9 @@
   .entry-actions { display: flex; }
   .entry-actions .icon-btn { opacity: .7; }
 }
+
+/* ── גלילה ביומן ─────────────────────────────────────────── */
+/* .tab-content (main.css, מאוחר יותר בקובץ) דורס את display:flex של .journal-tab-layout,
+   ולכן אזור הרשומות לא קיבל גובה מוגבל ולא גלל — רשומות מעבר למסך נחתכו.
+   (הסלקטור עם ה-id חזק מ-.tab-content; ‎.tab-content.hidden עם !important ממשיך להסתיר.) */
+#tab-journal.journal-tab-layout { display: flex; }
