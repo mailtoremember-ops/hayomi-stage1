@@ -17,6 +17,7 @@ function setup({ inList = false } = {}) {
     document: {
       createElement: () => el(),
       addEventListener: (ev, fn) => { (docHandlers[ev] = docHandlers[ev] || []).push(fn); },
+      removeEventListener: (ev, fn) => { docHandlers[ev] = (docHandlers[ev] || []).filter(h => h !== fn); },
       execCommand: (cmd, ui, val) => { cmds.push([cmd, val]); return true; },
       queryCommandState: cmd => (inList && /List$/.test(cmd)),
       activeElement: null,
@@ -32,7 +33,7 @@ function setup({ inList = false } = {}) {
     const ed = ctx.Editor.create(host, { mode, placeholder: 'כתוב', onInput: () => { inputs++; }, ...opts });
     return { ed, host, inputCount: () => inputs };
   };
-  return { ctx, cmds, make };
+  return { ctx, cmds, make, docHandlers };
 }
 
 const key = (code, extra = {}) => {
@@ -188,4 +189,14 @@ test('אחרי הקלדה, getValue קורא את ה-DOM העדכני (גם תו
   const { ed } = make('entry');
   ed.area.innerHTML = '<div onclick="x()">טקסט<img src=x onerror=alert(1)></div>';
   assert.deepStrictEqual({ ...ed.getValue() }, { content: 'טקסט', html: null, empty: false });
+});
+
+test('destroy: המאזין על document משוחרר, ולא נשאר אחד לכל עריכה', () => {
+  const { make, docHandlers } = setup();
+  const a = make('entry').ed, b = make('entry').ed;
+  assert.strictEqual(docHandlers.selectionchange.length, 2);
+  a.destroy();
+  assert.strictEqual(docHandlers.selectionchange.length, 1);
+  b.destroy();
+  assert.strictEqual(docHandlers.selectionchange.length, 0);
 });

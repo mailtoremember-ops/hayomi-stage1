@@ -392,15 +392,7 @@
     });
   };
 
-  // ── rating popup — יצירת כפתורים ────────────────────────────
-  document.querySelectorAll('.rating-popup').forEach(popup => {
-    for (let i = 1; i <= 10; i++) {
-      const btn = document.createElement('button');
-      btn.textContent = i;
-      btn.dataset.val = i;
-      popup.appendChild(btn);
-    }
-  });
+  // (כפתורי הדירוג נבנים ב-composer.js — אין עוד חלונות דירוג סטטיים ב-HTML)
 
 // ── confirmDialog — מחליף את window.confirm() ──────────────
 // שאלה חדשה מבטלת שאלה פתוחה, כדי שלא יישאר Promise שאף פעם לא נפתר

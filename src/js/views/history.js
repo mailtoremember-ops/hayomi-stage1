@@ -202,11 +202,8 @@
 
     const actions = document.createElement('div');
     actions.className = 'entry-actions';
-    const delBtn = document.createElement('button');
-    delBtn.className   = 'btn-danger btn';
-    delBtn.textContent = '✕';
-    delBtn.addEventListener('click', () => deleteEntry(entry.id));
-    actions.appendChild(delBtn);
+    actions.appendChild(
+      window.Icons.button('trash', 'מחיקה', () => deleteEntry(entry.id), true));
 
     const content = document.createElement('div');
     content.className   = 'entry-content';

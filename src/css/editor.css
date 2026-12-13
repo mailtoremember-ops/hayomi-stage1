@@ -48,9 +48,6 @@
 }
 .rte-entry .rte-area:focus { border-color: var(--text-muted); }
 
-/* חלון עריכת רשומה */
-.rte-modal .rte-area { min-height: 5.5rem; max-height: 14rem; }
-
 /* ── פתק ───────────────────────────────────────────────── */
 .rte-note { flex: 1; min-height: 0; }
 .rte-note .rte-toolbar {

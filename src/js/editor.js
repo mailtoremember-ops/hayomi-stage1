@@ -10,7 +10,7 @@
 // שימוש:
 //   const ed = Editor.create(hostElement, { mode, placeholder, onInput, className });
 //   ed.getValue()  → { content (טקסט רגיל), html (מנוקה, או null אם אין עיצוב), empty }
-//   ed.setValue({ content, html })      ed.clear()      ed.focus()
+//   ed.setValue({ content, html })      ed.clear()      ed.focus()      ed.destroy()
 (function () {
 
   const BUTTONS = {
@@ -203,7 +203,12 @@
       } catch (_) { /* לא קריטי */ }
     }
 
-    return { el: root, area, getValue, setValue, clear, focus };
+    // שחרור: המאזין על document לא נעלם מעצמו כשהעורך יוצא מה-DOM
+    function destroy() {
+      document.removeEventListener('selectionchange', refreshState);
+    }
+
+    return { el: root, area, getValue, setValue, clear, focus, destroy };
   }
 
   window.Editor = { create };

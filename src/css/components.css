@@ -1,1 +1,49 @@
+/* components.css — רכיבים משותפים: composer (פאנל + עריכה בכרטיס) וכפתורי אייקון.
+   משתמש באותם משתני צבע של main.css. */
 
+/* ── composer ───────────────────────────────────────────── */
+.composer { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.composer-pop { position: relative; }
+.cancel-btn {
+  flex-shrink: 0; width: 34px; height: 34px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; background: transparent; color: var(--text-muted);
+  border-radius: 50%; cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+.cancel-btn:hover { background: var(--surface-2); color: var(--text); }
+
+/* בתוך כרטיס: אותה תיבה בלי מסגרת פנימית (כמו בפאנל), והחלונות נפתחים כלפי מטה —
+   אחרת הכרטיס העליון חותך אותם בקצה אזור הגלילה */
+.composer-card .rte-entry .rte-area {
+  border: none; min-height: 56px; padding: .1rem .2rem;
+}
+.composer-card .tone-popup,
+.composer-card .rating-popup { top: 110%; bottom: auto; }
+
+.entry-card.editing,
+.entry-card.editing:hover {
+  border-color: #cbcac5; box-shadow: var(--shadow-md);
+}
+/* הרצועה הצבעונית נשארת לפי האופי הנבחר */
+.entry-card.editing.tone-positive { border-right-color: var(--accent); }
+.entry-card.editing.tone-negative { border-right-color: var(--danger); }
+
+/* ── כפתורי אייקון בכרטיס (עריכה / מחיקה) ─────────────────── */
+.icon-btn {
+  width: 30px; height: 30px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; background: transparent; color: var(--text-muted);
+  border-radius: var(--radius-sm); cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+.icon-btn svg { width: 16px; height: 16px; }
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn.danger:hover { background: var(--danger-light); color: var(--danger); }
+
+/* מקלדת וטאצ': ב-hover בלבד אי אפשר להגיע לכפתורים בלי עכבר */
+.entry-card:focus-within .entry-actions { display: flex; }
+@media (hover: none) {
+  .entry-actions { display: flex; }
+  .entry-actions .icon-btn { opacity: .7; }
+}
