@@ -17,6 +17,24 @@
     return r;
   }
 
-  window.Util = { pad, dayKey, shiftDay };
+  // יום ראשון של השבוע שבו נמצא d
+  function weekStart(d) {
+    return shiftDay(d, -d.getDay());
+  }
+
+  const hebDayFormat = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric' });
+
+  // א' בחודש העברי שבו נמצא d: הולכים אחורה יום-יום, כך שגם אדר א'/ב' מסתדרים מעצמם
+  function hebMonthStart(d) {
+    let r = new Date(d);
+    r.setHours(12, 0, 0, 0);
+    for (let i = 0; i < 30; i++) {
+      if (parseInt(hebDayFormat.format(r), 10) === 1) break;
+      r = shiftDay(r, -1);
+    }
+    return r;
+  }
+
+  window.Util = { pad, dayKey, shiftDay, weekStart, hebMonthStart };
 
 })();

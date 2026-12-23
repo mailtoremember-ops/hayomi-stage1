@@ -404,7 +404,7 @@ body {
 
 /* שדה קטן — קטגוריה */
 .search-input-sm {
-  width: 130px;
+  width: 96px;
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   padding: .38rem .65rem; font-size: .84rem; font-family: var(--font);
   background: var(--surface); color: var(--text);
@@ -437,17 +437,33 @@ body {
   border: 0; padding: 0; opacity: 0; pointer-events: none;
 }
 
-/* כפתור נקה — X עדין */
+/* כפתור ניקוי בתוך שדה החיפוש, בקצה השמאלי */
+.search-text-wrap { position: relative; display: flex; }
+.search-text-wrap .search-input-wide { padding-left: 2.2rem; }
 .search-clear-btn {
-  border: none; background: transparent;
-  color: var(--text-muted); font-size: .85rem;
-  cursor: pointer; padding: .3rem .4rem;
-  border-radius: var(--radius-sm);
-  line-height: 1;
+  position: absolute; left: .25rem; top: 50%; transform: translateY(-50%);
+  border: none; background: transparent; color: var(--text-muted);
+  font-size: .85rem; line-height: 1; padding: .3rem .4rem;
+  border-radius: var(--radius-sm); cursor: pointer;
   transition: background var(--transition), color var(--transition);
-  flex-shrink: 0;
 }
 .search-clear-btn:hover { background: var(--danger-light); color: var(--danger); }
+.search-clear-btn.invisible { visibility: hidden; }
+
+/* שלוש קבוצות הסינון והקווים שביניהן */
+.filter-row  { column-gap: .75rem; }
+.filter-group { display: flex; align-items: center; gap: .4rem; }
+.filter-sep  { width: 1px; height: 1.4rem; background: var(--border); }
+.range-btn {
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: .36rem .6rem; font-size: .82rem; font-family: var(--font);
+  background: var(--surface); color: var(--text); cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+.range-btn:hover { border-color: var(--accent); }
+.range-btn[aria-pressed="true"] {
+  background: var(--accent-light); border-color: var(--accent); color: var(--accent);
+}
 
 /* ── notes ──────────────────────────────────────────────── */
 #tab-notes {

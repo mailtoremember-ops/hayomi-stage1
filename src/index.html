@@ -96,31 +96,42 @@
          <div class="filters-collapse-inner">
         <div class="search-bar">
 
-          <!-- שורה 1: חיפוש טקסט רחב, מרוכז -->
-          <div class="search-row search-row-center">
+          <!-- שורה 1: חיפוש טקסט, ובקצהו כפתור ניקוי לכל הסינון -->
+          <div class="search-text-wrap">
             <input class="search-input search-input-wide" id="search-text"
                    type="text" placeholder="חפש בתוכן הרשומות..." />
+            <button type="button" class="search-clear-btn invisible" id="search-clear"
+                    title="נקה את כל הסינון" aria-label="נקה את כל הסינון">✕</button>
           </div>
 
-          <!-- שורה 2: קטגוריה | טון | מ-תאריך | עד-תאריך | ✕ -->
-          <div class="search-row search-row-center">
-            <input class="search-input search-input-sm" id="search-cat"
-                   type="text" placeholder="קטגוריה..." />
-            <select class="search-select" id="search-tone">
-              <option value="">אופי: הכל</option>
-              <option value="positive">חיובי</option>
-              <option value="neutral">ניטרלי</option>
-              <option value="negative">שלילי</option>
-            </select>
-            <span class="date-field">
-              <button type="button" class="date-input" data-prefix="מ־">מתאריך</button>
-              <input class="date-native" type="date" id="search-from" tabindex="-1" aria-hidden="true" />
-            </span>
-            <span class="date-field">
-              <button type="button" class="date-input" data-prefix="עד ">עד תאריך</button>
-              <input class="date-native" type="date" id="search-to" tabindex="-1" aria-hidden="true" />
-            </span>
-            <button class="search-clear-btn" id="search-clear" title="נקה חיפוש">✕</button>
+          <!-- שורה 2: שלוש קבוצות — קטגוריה ואופי | טווח ידני | טווח מהיר -->
+          <div class="search-row search-row-center filter-row">
+            <div class="filter-group">
+              <input class="search-input search-input-sm" id="search-cat"
+                     type="text" placeholder="קטגוריה..." />
+              <select class="search-select" id="search-tone">
+                <option value="">אופי: הכל</option>
+                <option value="positive">חיובי</option>
+                <option value="neutral">ניטרלי</option>
+                <option value="negative">שלילי</option>
+              </select>
+            </div>
+            <span class="filter-sep" aria-hidden="true"></span>
+            <div class="filter-group">
+              <span class="date-field">
+                <button type="button" class="date-input" data-prefix="מ־">מתאריך</button>
+                <input class="date-native" type="date" id="search-from" tabindex="-1" aria-hidden="true" />
+              </span>
+              <span class="date-field">
+                <button type="button" class="date-input" data-prefix="עד ">עד תאריך</button>
+                <input class="date-native" type="date" id="search-to" tabindex="-1" aria-hidden="true" />
+              </span>
+            </div>
+            <span class="filter-sep" aria-hidden="true"></span>
+            <div class="filter-group">
+              <button type="button" class="range-btn" id="range-week" aria-pressed="false">השבוע</button>
+              <button type="button" class="range-btn" id="range-month" aria-pressed="false">החודש</button>
+            </div>
           </div>
 
         </div>

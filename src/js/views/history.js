@@ -18,6 +18,12 @@
   const toggleBtn   = document.getElementById('history-filter-toggle');
   const filtersWrap = document.getElementById('history-filters');
 
+  const { dayKey, weekStart, hebMonthStart } = window.Util;
+  const ranges = [
+    { btn: document.getElementById('range-week'),  start: weekStart },
+    { btn: document.getElementById('range-month'), start: hebMonthStart },
+  ];
+
   // לכל תאריך: כפתור גלוי עם טקסט ברור, ושדה date מוסתר שמחזיק את הערך
   const dateFields = [searchFrom, searchTo].map(input => {
     const btn = input.previousElementSibling;
@@ -43,8 +49,18 @@
     toggleBtn.addEventListener('click', () => setFiltersOpen(!filtersOpen));
     syncFilterState();
 
-    searchText.addEventListener('input',  () => debounceSearch());
-    searchCat.addEventListener('input',   () => debounceSearch());
+    searchText.addEventListener('input',  () => { syncFilterState(); debounceSearch(); });
+    searchCat.addEventListener('input',   () => { syncFilterState(); debounceSearch(); });
+
+    // לחיצה נוספת על טווח פעיל מבטלת אותו
+    ranges.forEach(range => range.btn.addEventListener('click', () => {
+      const active = isRangeActive(range);
+      const today  = new Date();
+      searchFrom.value = active ? '' : dayKey(range.start(today));
+      searchTo.value   = active ? '' : dayKey(today);
+      syncDateButtons();
+      doSearch();
+    }));
     searchTone.addEventListener('change', () => doSearch());
     dateFields.forEach(({ input, btn }) => {
       btn.addEventListener('click', () => {
@@ -61,7 +77,14 @@
       searchTo.value    = '';
       syncDateButtons();
       doSearch();
+      searchText.focus({ preventScroll: true });
     });
+  }
+
+  // ההדגשה נגזרת מערכי התאריכים, ולכן בחירה ידנית מסירה אותה מעצמה
+  function isRangeActive({ start }) {
+    const today = new Date();
+    return searchFrom.value === dayKey(start(today)) && searchTo.value === dayKey(today);
   }
 
   // ── פאנל החיפוש: פתיחה/סגירה ────────────────────────────────
@@ -72,6 +95,8 @@
 
   // מצב הכפתור והפאנל נגזר כולו מ-filtersOpen ומערכי השדות
   function syncFilterState() {
+    clearBtn.classList.toggle('invisible', !hasActiveFilter());
+    ranges.forEach(r => r.btn.setAttribute('aria-pressed', String(isRangeActive(r))));
     filtersWrap.classList.toggle('collapsed', !filtersOpen);
     toggleBtn.classList.toggle('active', filtersOpen);
     // נקודה: הפאנל סגור והרשימה מסוננת — כדי שלא יחשבו שרשומות חסרות
