@@ -259,6 +259,17 @@ body {
   font-size: .92rem; line-height: 1.55; color: var(--text);
   white-space: pre-wrap; word-break: break-word;
 }
+.entry-content.clamped {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+          mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+.show-more-btn {
+  border: 0; background: transparent; padding: .25rem 0 0; cursor: pointer;
+  color: var(--accent); font-family: var(--font); font-size: .82rem;
+}
+.show-more-btn:hover { text-decoration: underline; }
+.show-more-btn[hidden] { display: none; }
 .entry-actions {
   display: none; gap: .3rem;
   position: absolute; left: .6rem; top: .6rem;

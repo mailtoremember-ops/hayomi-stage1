@@ -1,4 +1,3 @@
-
 // journal.js v7
 // • טעינה לפי יום (שאילתה על אינדקס, מפענחת רק את היום המוצג)
 // • מטמון של היום המוצג ושני הימים הסמוכים — מעבר בין ימים מיידי
@@ -268,6 +267,7 @@
     window.Sanitize.setContent(content, entry, 'entry');
 
     card.append(actions, meta, content);
+    window.Collapse.attach(content, entry.id);
     return card;
   }
 
@@ -436,5 +436,3 @@
   window.JournalView = { load, clear, invalidate, isDirty };
 
 })();
-
-

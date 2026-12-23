@@ -181,7 +181,10 @@
   const newPw2Input       = document.getElementById('new-password2-input');
   const pwChangeError     = document.getElementById('pw-change-error');
 
+  const previewLinesInput = document.getElementById('preview-lines-input');
+
   settingsBtn.addEventListener('click', () => {
+    previewLinesInput.value   = window.Collapse.lines();
     lockTimeoutInput.value    = autoLockMinutes;
     fontSizeInput.value       = parseInt(localStorage.getItem('font_size') || '15', 10);
     oldPwInput.value          = '';
@@ -208,6 +211,10 @@
     if (fontSize && fontSize >= 12 && fontSize <= 22) {
       localStorage.setItem('font_size', fontSize);
       applyFontSize(fontSize);
+    }
+    if (previewLinesInput.value !== '' &&
+        Number(previewLinesInput.value) !== window.Collapse.lines()) {
+      window.Collapse.setLines(Number(previewLinesInput.value));
     }
     const oldPw  = oldPwInput.value.trim();
     const newPw  = newPwInput.value.trim();

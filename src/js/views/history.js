@@ -276,6 +276,7 @@
     window.Sanitize.setContent(content, entry, 'entry');
 
     card.append(actions, meta, content);
+    window.Collapse.attach(content, entry.id, searchText.value.trim());
     return card;
   }
 

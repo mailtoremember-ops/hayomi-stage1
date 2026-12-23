@@ -258,6 +258,21 @@
           <label class="text-muted" style="display:block;margin-bottom:.3rem;">גודל גופן (12–22)</label>
           <input type="number" id="font-size-input" min="12" max="22" value="15" style="width:80px;" />
         </div>
+        <div>
+          <label class="text-muted" for="preview-lines-input" style="display:block;margin-bottom:.3rem;">שורות לתצוגה מקוצרת</label>
+          <select id="preview-lines-input" class="search-select">
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="8">8</option>
+            <option value="10">10</option>
+            <option value="12">12</option>
+            <option value="15">15</option>
+            <option value="20">20</option>
+            <option value="0">ללא הגבלה</option>
+          </select>
+        </div>
         <div style="border-top:1px solid var(--border);padding-top:.8rem;">
           <div class="text-muted" style="margin-bottom:.5rem;font-weight:500;">שינוי סיסמה</div>
           <div style="display:flex;flex-direction:column;gap:.4rem;">
@@ -280,6 +295,7 @@
   <script src="js/icons.js"></script>
   <script src="js/editor.js"></script>
   <script src="js/composer.js"></script>
+  <script src="js/collapse.js"></script>
   <script src="js/api.js"></script>
   <script src="js/views/journal.js"></script>
   <script src="js/views/history.js"></script>
