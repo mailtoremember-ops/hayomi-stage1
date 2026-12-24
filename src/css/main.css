@@ -273,6 +273,7 @@ body {
 .entry-actions {
   display: none; gap: .3rem;
   position: absolute; left: .6rem; top: .6rem;
+  z-index: 1;                 /* מעל הטקסט המקוצר */
 }
 .entry-card:hover .entry-actions { display: flex; }
 
