@@ -1,4 +1,3 @@
-
 // close-guard.js — שמירת שינויים תלויים לפני שהחלון נסגר (הצד השני: close_guard.rs).
 // בדפדפן (בלי Tauri) לא עושה כלום.
 
@@ -19,7 +18,8 @@
 
     // רשומה חדשה שלא נשלחה, או עריכה שלא נשמרה — שואלים לפני שמאבדים אותן
     let journalDirty = false;
-    try { journalDirty = !!window.JournalView?.isDirty?.(); }
+    try { journalDirty = !!window.JournalView?.isDirty?.() ||
+                         !!window.HistoryView?.isDirty?.(); }
     catch (e) { console.error('journal dirty check:', e); }
 
     if (journalDirty && !await window.confirmDialog(
@@ -31,5 +31,3 @@
   tauri.event.listen('app-close-requested', onCloseRequested);
 
 })();
-
-

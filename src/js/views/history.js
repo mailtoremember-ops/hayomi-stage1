@@ -40,6 +40,28 @@
   let observer    = null;
   let filtersOpen = true;           // ברירת מחדל: פתוח (החיפוש הוא הפעולה העיקרית בטאב)
 
+  const editor = window.CardEditor.create({
+    find:   id => Array.from(container.children).find(c => c.dataset.id == id) || null,
+    build:  buildCard,
+    latest: entry => groups.flatMap(g => g.items).find(e => e.id === entry.id) || entry,
+    onSaved: updated => {
+      groups.forEach(g => { g.items = g.items.map(e => e.id === updated.id ? updated : e); });
+      window.JournalView?.invalidate?.();   // מסך היומן שומר רשומות במטמון
+    },
+  });
+
+  async function startEdit(entry) {
+    if (window.JournalView && !await window.JournalView.release(entry.id)) return;
+    await editor.start(entry);
+  }
+
+  // כרטיס שבעריכה לא נעלם בגלל חיפוש או סינון: אם אינו ברשימה, נשאר בראשה
+  function keepEditorVisible() {
+    const card = editor.card;
+    if (card && !card.isConnected &&
+        !groups.some(g => g.items.some(e => e.id === editor.id))) container.prepend(card);
+  }
+
   let initialized = false;
   function initOnce() {
     if (initialized) return;
@@ -133,6 +155,8 @@
 
   async function load() {
     initOnce();
+    // חזרה ללשונית באמצע עריכה: לא בונים מחדש, כדי לא לאבד טקסט וגלילה
+    if (editor.card?.isConnected) return;
     await doSearch();
   }
 
@@ -163,6 +187,8 @@
     } catch (e) {
       if (token !== searchToken) return;
       showMessage('שגיאה: ' + e);
+      groups = [];
+      keepEditorVisible();
     }
   }
 
@@ -180,10 +206,12 @@
     nextGroup = 0;
     if (entries.length === 0) {
       showMessage('לא נמצאו רשומות.');
+      keepEditorVisible();
       return;
     }
     groups = groupByDay(entries);
     renderMore();
+    keepEditorVisible();
   }
 
   function renderMore() {
@@ -204,7 +232,8 @@
       header.append(hebSpan, gregSpan);
       container.appendChild(header);
 
-      items.forEach(entry => container.appendChild(buildCard(entry)));
+      items.forEach(entry => container.appendChild(
+        editor.id === entry.id ? editor.card : buildCard(entry)));
       drawn += items.length;
     }
     if (nextGroup < groups.length) armSentinel();
@@ -242,6 +271,7 @@
   function buildCard(entry) {
     const card = document.createElement('div');
     card.className = 'entry-card' + (entry.tone ? ` tone-${entry.tone}` : '');
+    card.dataset.id = entry.id;
 
     const meta = document.createElement('div');
     meta.className = 'entry-meta';
@@ -268,7 +298,8 @@
 
     const actions = document.createElement('div');
     actions.className = 'entry-actions';
-    actions.appendChild(
+    actions.append(
+      window.Icons.button('pencil', 'עריכה', () => startEdit(entry)),
       window.Icons.button('trash', 'מחיקה', () => deleteEntry(entry.id), true));
 
     const content = document.createElement('div');
@@ -286,6 +317,7 @@
     const keep = container.scrollTop;
     try {
       await API.deleteEntry(id);
+      editor.forget(id);
       window.JournalView?.invalidate?.();   // מסך היומן שומר רשומות במטמון
       await doSearch();
       container.scrollTop = keep;
@@ -299,6 +331,7 @@
     searchToken++;                  // תשובות שעדיין בדרך יתעלמו
     clearTimeout(searchTimer);
     stopObserving();
+    editor.drop();
     groups    = [];
     nextGroup = 0;
     container.textContent = '';
@@ -311,6 +344,9 @@
     if (initialized) syncFilterState();
   }
 
-  window.HistoryView = { load, clear };
+  window.HistoryView = { load, clear,
+                         isDirty: () => editor.isDirty(),
+                         release: id => editor.release(id),
+                         forget:  id => editor.forget(id) };
 
 })();

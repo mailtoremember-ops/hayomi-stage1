@@ -26,7 +26,6 @@
   let panelOpen    = false;
   let composer     = null;      // תיבת הכתיבה של הרשומה החדשה (composer.js)
   // עריכה במקום: { id, key, entry, card, composer, saving } או null. רשומה אחת בכל רגע.
-  let editing      = null;
 
   // יום (YYYY-MM-DD) → רשומות. מכיל לכל היותר את היום המוצג והסמוכים לו.
   const dayCache = new Map();
@@ -74,7 +73,7 @@
       if (!val) return;
       const chosen = new Date(val + 'T12:00:00');
       if (dayKey(chosen) > dayKey(new Date())) return;
-      if (!await leaveEditing()) return;
+      if (!await editor.leave()) return;
       currentDate = chosen;
       pinnedToday = dayKey(chosen) === dayKey(new Date());
       showCurrent();
@@ -93,7 +92,7 @@
   }
 
   function rolloverCheck() {
-    if (!active || !pinnedToday || editing) return;
+    if (!active || !pinnedToday || editor.id !== null) return;
     if (dayKey(new Date()) === dayKey(currentDate)) return;
     currentDate = new Date();
     showCurrent();
@@ -137,7 +136,7 @@
   async function load() {
     initOnce();
     active = true;
-    if (pinnedToday && !editing) currentDate = new Date();
+    if (pinnedToday && editor.id === null) currentDate = new Date();
     await showCurrent();
   }
 
@@ -189,7 +188,7 @@
   async function navigate(delta) {
     const d = shiftDay(currentDate, delta);
     if (dayKey(d) > dayKey(new Date())) return;
-    if (!await leaveEditing()) return;
+    if (!await editor.leave()) return;
     currentDate = d;
     pinnedToday = dayKey(d) === dayKey(new Date());
     showCurrent();
@@ -205,8 +204,8 @@
 
   function renderEntries(list) {
     // עריכה שהרשומה שלה כבר לא ברשימה (נמחקה במקום אחר) או שהיום התחלף — מתבטלת
-    if (editing && (editing.key !== dayKey(currentDate) ||
-                    !(list || []).some(e => e.id === editing.id))) dropEditing();
+    if (editor.id !== null && (editor.ctx !== dayKey(currentDate) ||
+                    !(list || []).some(e => e.id === editor.id))) editor.drop();
     entriesEl.innerHTML = '';
     if (!list || list.length === 0) {
       entriesEl.innerHTML =
@@ -215,7 +214,7 @@
     }
     // הכרטיס שבעריכה נשמר כמות שהוא — כך הוספה/מחיקה של רשומה אחרת לא מוחקת טקסט שלא נשמר
     list.forEach(entry => entriesEl.appendChild(
-      editing && editing.id === entry.id ? editing.card : buildCard(entry)));
+      editor.id === entry.id ? editor.card : buildCard(entry)));
   }
 
   function currentList() {
@@ -309,6 +308,7 @@
     if (!await confirmDialog('למחוק את הרשומה?')) return;
     try {
       await API.deleteEntry(id);
+      window.HistoryView?.forget(id);
       const key = dayKey(currentDate);
       dayCache.set(key, currentList().filter(e => e.id !== id));
       renderEntries(currentList());
@@ -320,95 +320,20 @@
     return Array.from(entriesEl.children).find(c => c.dataset && c.dataset.id == id) || null;
   }
 
-  function latest(ed) {
-    return (dayCache.get(ed.key) || []).find(e => e.id === ed.id) || ed.entry;
-  }
-
-  // משחרר את העורך ומוותר על העריכה, בלי לגעת ב-DOM של הרשימה
-  function dropEditing() {
-    if (!editing) return;
-    editing.composer.destroy();
-    editing = null;
-  }
+  const editor = window.CardEditor.create({
+    find:   findCard,
+    build:  buildCard,
+    latest: (entry, key) => (dayCache.get(key) || []).find(e => e.id === entry.id) || entry,
+    // המטמון של היום שבו התחילה העריכה (לא בהכרח היום המוצג עכשיו)
+    onSaved: (updated, key) => {
+      const list = dayCache.get(key);
+      if (list) dayCache.set(key, list.map(e => e.id === updated.id ? updated : e));
+    },
+  });
 
   async function startEdit(entry) {
-    if (editing) {
-      if (editing.id === entry.id) { editing.composer.focus(); return; }
-      if (!await leaveEditing()) return;
-    }
-    const target = findCard(entry.id);        // ייתכן שהרשימה נבנתה מחדש בזמן ההמתנה
-    if (!target) return;
-
-    const editCard = document.createElement('div');
-    editCard.className  = cardClass(entry.tone) + ' editing';
-    editCard.dataset.id = entry.id;
-
-    const composer = window.Composer.create(editCard, {
-      variant:     'card',
-      submitTitle: 'שמור',
-      onSubmit:    saveEdit,
-      onCancel:    cancelEdit,
-      onChange:    m => { editCard.className = cardClass(m.tone) + ' editing'; },
-    });
-    composer.setValue(entry, { openMeta: !!(entry.tone || entry.rating != null || entry.category) });
-
-    target.replaceWith(editCard);
-    editing = { id: entry.id, key: dayKey(currentDate), entry, card: editCard, composer, saving: false };
-    composer.focus();
-  }
-
-  function cancelEdit() {
-    const ed = editing;
-    if (!ed || ed.saving) return;
-    editing = null;
-    ed.composer.destroy();
-    if (ed.card.isConnected) ed.card.replaceWith(buildCard(latest(ed)));
-  }
-
-  // לפני מעבר יום: אם יש שינויים שלא נשמרו — שואלים; אחרת סוגרים בשקט.
-  // true = אפשר להמשיך
-  async function leaveEditing() {
-    const ed = editing;
-    if (!ed) return true;
-    if (ed.saving) return false;
-    if (ed.composer.isDirty() &&
-        !await confirmDialog('לבטל את השינויים ברשומה?', 'בטל שינויים')) return false;
-    if (editing === ed) cancelEdit();
-    return true;
-  }
-
-  async function saveEdit() {
-    const ed = editing;
-    if (!ed || ed.saving) return;
-    const value = ed.composer.getValue();
-    if (value.empty) { ed.composer.focus(); return; }
-    ed.saving = true;
-    ed.composer.setBusy(true);
-    try {
-      const updated = await API.updateEntry({
-        id: ed.id, content: value.content, html: value.html,
-        tone: value.tone, rating: value.rating, category: value.category,
-      });
-      // המטמון של היום שבו התחילה העריכה (לא בהכרח היום המוצג עכשיו)
-      const list = dayCache.get(ed.key);
-      if (list) {
-        const idx = list.findIndex(e => e.id === updated.id);
-        if (idx !== -1) {
-          const next = list.slice();
-          next[idx] = updated;
-          dayCache.set(ed.key, next);
-        }
-      }
-      // אם בינתיים נעלמה העריכה (נעילה) — לא מציגים כלום
-      if (editing === ed) {
-        editing = null;
-        ed.composer.destroy();
-        if (ed.card.isConnected) ed.card.replaceWith(buildCard(updated));
-      }
-    } catch (e) {
-      alert('שגיאה בשמירה: ' + e);
-      if (editing === ed) { ed.saving = false; ed.composer.setBusy(false); }
-    }
+    if (window.HistoryView && !await window.HistoryView.release(entry.id)) return;
+    await editor.start(entry, dayKey(currentDate));
   }
 
   // ── ניקוי בנעילה: אין תוכן מפוענח בזיכרון ה-JS או ב-DOM ───────
@@ -418,14 +343,14 @@
     dayCache.clear();
     entriesEl.textContent = '';
     if (composer) composer.clear();
-    dropEditing();
+    editor.drop();
     closePanel();
   }
 
   // יש טקסט שעוד לא נשמר: טיוטה בפאנל, או עריכה במקום שלא נשמרה
   function isDirty() {
     return !!((composer && composer.isDirty()) ||
-              (editing && editing.composer.isDirty()));
+              editor.isDirty());
   }
 
   // נקרא כשהרשומות השתנו מחוץ למסך הזה (למשל מחיקה בהיסטוריה)
@@ -433,6 +358,7 @@
     dayCache.clear();
   }
 
-  window.JournalView = { load, clear, invalidate, isDirty };
+  window.JournalView = { load, clear, invalidate, isDirty,
+                         release: id => editor.release(id) };
 
 })();
