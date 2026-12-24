@@ -84,6 +84,7 @@
     catInput.placeholder = 'קטגוריה...';
 
     metaRow.append(toneWrap, ratingWrap, catInput);
+    window.Categories.attach(catInput);
 
     const actions    = node('div', 'composer-actions');
     const metaToggle = button('meta-toggle-btn', 'אופי, דירוג, קטגוריה', window.Icons.tag);

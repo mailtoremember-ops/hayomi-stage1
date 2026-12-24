@@ -389,6 +389,22 @@ impl Vault {
         Ok(entries)
     }
 
+    /// שמות הקטגוריות בלבד (עם מספר הרשומות), מהנפוצה לנדירה.
+    /// התוכן המפוענח לא יוצא מכאן.
+    pub fn get_categories(&self) -> Result<Vec<(String, usize)>, VaultError> {
+        let mut counts = std::collections::HashMap::<String, usize>::new();
+        for entry in self.get_entries()? {
+            if let Some(name) = entry.category.as_deref().map(str::trim) {
+                if !name.is_empty() {
+                    *counts.entry(name.to_string()).or_default() += 1;
+                }
+            }
+        }
+        let mut out: Vec<_> = counts.into_iter().collect();
+        out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        Ok(out)
+    }
+
     fn query_entries(&self, sql: &str, args: &[&dyn ToSql]) -> Result<Vec<Entry>, VaultError> {
         let key = self.key()?;
         let mut stmt = self.conn.prepare(sql)?;
@@ -1212,6 +1228,20 @@ mod tests {
         v.create_entry(&full_entry("ערב רגוע בבית", Tone::Neutral, 6, "בית"),
             Some("2024-03-20T08:00:00.000Z"), Some("2024-03-20")).unwrap();
         v
+    }
+
+    #[test]
+    fn categories_are_counted_trimmed_and_need_unlock() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = fresh(dir.path(), "pw1234");
+        assert!(v.get_categories().unwrap().is_empty());
+        for cat in ["תפילה", " תפילה ", "כללי", "  "] {
+            v.create_entry(&full_entry("x", Tone::Neutral, 1, cat), None, None).unwrap();
+        }
+        assert_eq!(v.get_categories().unwrap(),
+                   vec![("תפילה".to_string(), 2), ("כללי".to_string(), 1)]);
+        v.lock();
+        assert!(matches!(v.get_categories(), Err(VaultError::Locked)));
     }
 
     #[test]

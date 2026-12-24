@@ -81,7 +81,7 @@
     change_password: ['oldPassword', 'newPassword'],
     get_entries: [], get_entries_by_day: ['day'], get_entry: ['id'],
     create_entry: ['entry', 'createdAt', 'day'], update_entry: ['entry'],
-    delete_entry: ['id'], search_entries: ['params'],
+    delete_entry: ['id'], search_entries: ['params'], get_categories: [],
     get_notes: [], get_note: ['id'], create_note: ['note'],
     update_note: ['note'], delete_note: ['id'], reorder_notes: ['ids'],
   };
@@ -227,6 +227,19 @@
       if (!unlocked) return err('האפליקציה נעולה');
       DB.set('entries', (DB.get('entries') || []).filter(e => e.id !== id));
       return { success: true };
+    },
+
+    get_categories: async () => {
+      await delay();
+      if (!unlocked) return err('האפליקציה נעולה');
+      const all = await IMPL.search_entries({ params: {
+        query: null, category: null, tone: null, dateFrom: null, dateTo: null } });
+      const counts = new Map();
+      all.forEach(e => {
+        const name = (e.category || '').trim();
+        if (name) counts.set(name, (counts.get(name) || 0) + 1);
+      });
+      return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     },
 
     search_entries: async ({ params }) => {

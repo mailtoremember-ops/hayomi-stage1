@@ -646,3 +646,21 @@ body {
 .settings-modal .lock-error:empty { display: none; }
 
 ::highlight(history-find) { background-color: #ffe58a; color: #1f1f1f; }
+
+/* ── הצעות קטגוריה ──────────────────────────────────────── */
+input.has-suggestions {
+  padding-left: 1.3rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23999'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: left .45rem center;
+}
+.cat-menu {
+  position: fixed; z-index: 1000; min-width: 160px; max-height: 220px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow-md); padding: .25rem;
+}
+.cat-menu-item {
+  display: flex; justify-content: space-between; gap: 1rem; padding: .35rem .5rem;
+  border-radius: var(--radius-sm); font-size: .82rem; cursor: pointer;
+}
+.cat-menu-item small { color: var(--text-muted); }
+.cat-menu-item.active, .cat-menu-item:hover { background: var(--accent-light); }

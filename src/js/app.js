@@ -119,6 +119,7 @@
     window.JournalView?.clear?.();
     window.HistoryView?.clear?.();
     window.NotesView?.clear?.();
+    window.Categories?.clear();
 
     try { await API.lock(); }
     catch (e) { console.error('lock:', e); }

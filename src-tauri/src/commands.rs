@@ -119,6 +119,12 @@ pub fn search_entries(state: State<AppState>, params: SearchParams) -> Cmd<Vec<E
     Ok(v.search_entries(&params)?)
 }
 
+#[tauri::command]
+pub fn get_categories(state: State<AppState>) -> Cmd<Vec<(String, usize)>> {
+    let v = lock_vault(&state)?;
+    Ok(v.get_categories()?)
+}
+
 // ── פתקים ────────────────────────────────────────────────────
 
 #[tauri::command]

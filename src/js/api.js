@@ -27,6 +27,9 @@ async function invoke(cmd, args = {}) {
 
 // שמות הארגומנטים הראשיים הם camelCase (Tauri ממיר ל-snake_case ב-Rust).
 // שדות בתוך אובייקטים (entry, note, params) נשלחים כפי שהם — ראו models.rs.
+// אחרי שינוי ברשומות רשימת הקטגוריות נאספת מחדש
+const changed = p => p.finally(() => window.Categories?.clear());
+
 const API = {
   isInitialized:  ()                         => invoke('is_initialized'),
   unlock:         (password)                 => invoke('unlock', { password }),
@@ -38,9 +41,10 @@ const API = {
   getEntriesByDay: (day)                     => invoke('get_entries_by_day', { day }),
   getEntry:        (id)                      => invoke('get_entry',    { id }),
   // createdAt (UTC ISO) ו-day (יום מקומי YYYY-MM-DD) אופציונליים
-  createEntry:     (entry, createdAt, day)   => invoke('create_entry', { entry, createdAt, day }),
-  updateEntry:     (entry)                   => invoke('update_entry', { entry }),
-  deleteEntry:     (id)                      => invoke('delete_entry', { id }),
+  createEntry:     (entry, createdAt, day)   => changed(invoke('create_entry', { entry, createdAt, day })),
+  updateEntry:     (entry)                   => changed(invoke('update_entry', { entry })),
+  deleteEntry:     (id)                      => changed(invoke('delete_entry', { id })),
+  getCategories:   ()                        => invoke('get_categories'),
   searchEntries:   (params)                  => invoke('search_entries', { params }),
 
   getNotes:       ()                         => invoke('get_notes'),

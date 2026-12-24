@@ -59,6 +59,7 @@ fn main() {
             commands::update_entry,
             commands::delete_entry,
             commands::search_entries,
+            commands::get_categories,
             commands::get_notes,
             commands::get_note,
             commands::create_note,

@@ -97,6 +97,7 @@
     initialized = true;
 
     toggleBtn.innerHTML = window.Icons.search;
+    window.Categories.attach(searchCat);
     toggleBtn.addEventListener('click', () => setFiltersOpen(!filtersOpen));
     syncFilterState();
 
