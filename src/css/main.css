@@ -606,3 +606,32 @@ body {
 /* ── utility ────────────────────────────────────────────── */
 .hidden     { display: none !important; }
 .text-muted { color: var(--text-muted); font-size: .8rem; }
+
+/* ── חלון ההגדרות ───────────────────────────────────────── */
+.modal.settings-modal { width: 300px; }
+.set-row {
+  display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+  min-height: 52px; border-top: 1px solid var(--border);
+}
+.settings-modal h3 + .set-row { border-top: 0; }
+.set-group { display: flex; align-items: center; gap: .4rem; }
+.settings-modal input.set-num {
+  width: 56px; height: 30px; padding: 0 .25rem; text-align: center; box-sizing: border-box;
+}
+.settings-modal input.set-num:disabled { opacity: .4; }
+.set-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 30px; min-width: 56px; padding: 0 .8rem; box-sizing: border-box; line-height: 1;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text);
+  font-family: var(--font); font-size: .82rem; cursor: pointer;
+}
+.set-btn[aria-pressed="true"] { background: var(--accent-light); border-color: var(--accent); color: var(--accent); }
+.set-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.set-password { display: flex; flex-direction: column; gap: .4rem; }
+.set-password.hidden { display: none; }
+.settings-modal .modal-actions { margin-top: 1rem; }
+/* בלי חצים, כדי שהמספר יהיה ממורכז */
+.settings-modal input.set-num { appearance: textfield; -moz-appearance: textfield; }
+.settings-modal input.set-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.settings-modal .lock-error:empty { display: none; }

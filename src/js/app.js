@@ -182,9 +182,33 @@
   const pwChangeError     = document.getElementById('pw-change-error');
 
   const previewLinesInput = document.getElementById('preview-lines-input');
+  const previewLinesAll   = document.getElementById('preview-lines-all');
+  const pwToggle          = document.getElementById('pw-toggle');
+  const pwFields          = document.getElementById('pw-fields');
+
+  function setAllLines(on) {
+    previewLinesAll.setAttribute('aria-pressed', String(on));
+    previewLinesInput.disabled = on;
+  }
+  function setPasswordOpen(open) {
+    pwToggle.setAttribute('aria-expanded', String(open));
+    pwFields.classList.toggle('hidden', !open);
+    if (!open) {
+      oldPwInput.value = ''; newPwInput.value = ''; newPw2Input.value = '';
+      pwChangeError.textContent = '';
+    }
+  }
+  previewLinesAll.addEventListener('click', () => setAllLines(!previewLinesInput.disabled));
+  pwToggle.addEventListener('click', () => {
+    setPasswordOpen(pwFields.classList.contains('hidden'));
+    if (!pwFields.classList.contains('hidden')) oldPwInput.focus();
+  });
 
   settingsBtn.addEventListener('click', () => {
-    previewLinesInput.value   = window.Collapse.lines();
+    const current = window.Collapse.lines();          // 0 = הכל
+    previewLinesInput.value = current || 6;
+    setAllLines(current === 0);
+    setPasswordOpen(false);
     lockTimeoutInput.value    = autoLockMinutes;
     fontSizeInput.value       = parseInt(localStorage.getItem('font_size') || '15', 10);
     oldPwInput.value          = '';
@@ -212,10 +236,9 @@
       localStorage.setItem('font_size', fontSize);
       applyFontSize(fontSize);
     }
-    if (previewLinesInput.value !== '' &&
-        Number(previewLinesInput.value) !== window.Collapse.lines()) {
-      window.Collapse.setLines(Number(previewLinesInput.value));
-    }
+    const lines = previewLinesInput.disabled ? 0 : parseInt(previewLinesInput.value, 10);
+    const valid = previewLinesInput.disabled || (lines >= 1 && lines <= 99);
+    if (valid && lines !== window.Collapse.lines()) window.Collapse.setLines(lines);
     const oldPw  = oldPwInput.value.trim();
     const newPw  = newPwInput.value.trim();
     const newPw2 = newPw2Input.value.trim();

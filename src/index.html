@@ -247,45 +247,36 @@
 
   <!-- ══ מודל — הגדרות ══════════════════════════════════════ -->
   <div class="modal-overlay hidden" id="settings-modal">
-    <div class="modal" style="width:360px;">
+    <div class="modal settings-modal">
       <h3>הגדרות</h3>
-      <div style="display:flex;flex-direction:column;gap:1rem;">
-        <div>
-          <label class="text-muted" style="display:block;margin-bottom:.3rem;">נעילה אוטומטית (דקות)</label>
-          <input type="number" id="lock-timeout-input" min="1" max="120" value="15" style="width:80px;" />
-        </div>
-        <div>
-          <label class="text-muted" style="display:block;margin-bottom:.3rem;">גודל גופן (12–22)</label>
-          <input type="number" id="font-size-input" min="12" max="22" value="15" style="width:80px;" />
-        </div>
-        <div>
-          <label class="text-muted" for="preview-lines-input" style="display:block;margin-bottom:.3rem;">שורות לתצוגה מקוצרת</label>
-          <select id="preview-lines-input" class="search-select">
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-            <option value="6">6</option>
-            <option value="8">8</option>
-            <option value="10">10</option>
-            <option value="12">12</option>
-            <option value="15">15</option>
-            <option value="20">20</option>
-            <option value="0">ללא הגבלה</option>
-          </select>
-        </div>
-        <div style="border-top:1px solid var(--border);padding-top:.8rem;">
-          <div class="text-muted" style="margin-bottom:.5rem;font-weight:500;">שינוי סיסמה</div>
-          <div style="display:flex;flex-direction:column;gap:.4rem;">
-            <input type="password" id="old-password-input"  placeholder="סיסמה נוכחית" />
-            <input type="password" id="new-password-input"  placeholder="סיסמה חדשה" />
-            <input type="password" id="new-password2-input" placeholder="אימות סיסמה חדשה" />
-          </div>
-          <div class="lock-error" id="pw-change-error" style="margin-top:.3rem;"></div>
+      <label class="set-row">
+        <span>גודל גופן</span>
+        <input class="set-num" type="number" id="font-size-input" min="12" max="22" value="15" />
+      </label>
+      <div class="set-row">
+        <label for="preview-lines-input">שורות ברשומה</label>
+        <div class="set-group">
+          <button type="button" class="set-btn" id="preview-lines-all" aria-pressed="false">הכל</button>
+          <input class="set-num" type="number" id="preview-lines-input" min="1" max="99" value="6" />
         </div>
       </div>
-      <div class="modal-actions" style="margin-top:.5rem;">
-        <button class="btn btn-primary" id="settings-save-btn"   style="width:auto;">שמור</button>
-        <button class="btn btn-ghost"   id="settings-cancel-btn">ביטול</button>
+      <label class="set-row">
+        <span>נעילה אוטומטית</span>
+        <input class="set-num" type="number" id="lock-timeout-input" min="1" max="120" value="15" />
+      </label>
+      <div class="set-row">
+        <span>סיסמה</span>
+        <button type="button" class="set-btn" id="pw-toggle" aria-expanded="false">שינוי</button>
+      </div>
+      <div class="set-password hidden" id="pw-fields">
+        <input type="password" id="old-password-input"  placeholder="נוכחית"  aria-label="סיסמה נוכחית" />
+        <input type="password" id="new-password-input"  placeholder="חדשה"    aria-label="סיסמה חדשה" />
+        <input type="password" id="new-password2-input" placeholder="אימות"   aria-label="אימות סיסמה חדשה" />
+      </div>
+      <div class="lock-error" id="pw-change-error"></div>
+      <div class="modal-actions">
+        <button class="set-btn" id="settings-cancel-btn">ביטול</button>
+        <button class="set-btn primary" id="settings-save-btn">שמור</button>
       </div>
     </div>
   </div>
