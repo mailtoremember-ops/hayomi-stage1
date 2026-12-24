@@ -664,3 +664,9 @@ input.has-suggestions {
 }
 .cat-menu-item small { color: var(--text-muted); }
 .cat-menu-item.active, .cat-menu-item:hover { background: var(--accent-light); }
+
+/* בלי תגיות: השורה הראשונה מפנה מקום לסמלי העריכה והמחיקה; שאר השורות ברוחב מלא */
+.entry-meta:empty { margin: 0; }
+.entry-meta:empty + .entry-content::before {
+  content: ""; float: left; width: 4.5rem; height: 1.55em;
+}
