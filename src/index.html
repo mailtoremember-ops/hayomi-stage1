@@ -254,19 +254,18 @@
         <input class="set-num" type="number" id="font-size-input" min="12" max="22" value="15" />
       </label>
       <div class="set-row">
-        <label for="preview-lines-input">שורות ברשומה</label>
+        <label for="preview-lines-input">שורות בתקציר</label>
         <div class="set-group">
           <button type="button" class="set-btn" id="preview-lines-all" aria-pressed="false">הכל</button>
           <input class="set-num" type="number" id="preview-lines-input" min="1" max="99" value="6" />
         </div>
       </div>
       <label class="set-row">
-        <span>נעילה אוטומטית</span>
+        <span>נעילה (דקות)</span>
         <input class="set-num" type="number" id="lock-timeout-input" min="1" max="120" value="15" />
       </label>
-      <div class="set-row">
-        <span>סיסמה</span>
-        <button type="button" class="set-btn" id="pw-toggle" aria-expanded="false">שינוי</button>
+      <div class="set-row set-row-center">
+        <button type="button" class="set-btn" id="pw-toggle" aria-expanded="false">שינוי סיסמה</button>
       </div>
       <div class="set-password hidden" id="pw-fields">
         <input type="password" id="old-password-input"  placeholder="נוכחית"  aria-label="סיסמה נוכחית" />
@@ -275,8 +274,8 @@
       </div>
       <div class="lock-error" id="pw-change-error"></div>
       <div class="modal-actions">
-        <button class="set-btn" id="settings-cancel-btn">ביטול</button>
         <button class="set-btn primary" id="settings-save-btn">שמור</button>
+        <button class="set-btn" id="settings-cancel-btn">ביטול</button>
       </div>
     </div>
   </div>
