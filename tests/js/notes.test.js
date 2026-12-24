@@ -1,4 +1,3 @@
-
 // בדיקות לוגיקת השמירה של הפתקים (notes.js) מול DOM מדומה פשוט.
 // תופס את שני באגי "אובדן עריכות": הקלדה בזמן שמירה, וטעינה מחדש עם שינויים תלויים.
 const test   = require('node:test');
@@ -41,7 +40,7 @@ function setup({ updateNote, notes, reorder }) {
       activeElement: null,
     },
     confirmDialog: async () => true,
-    alert: m => alerts.push(m),
+    showError: m => alerts.push(m),
     API: {
       getNotes: async () => { getNotesCalls++; return notes.map(n => ({ ...n })); },
       reorderNotes: async ids => { reorders.push(ids); if (reorder) return reorder(ids); return true; },

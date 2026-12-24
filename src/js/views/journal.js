@@ -298,7 +298,7 @@
         );
       }
     } catch (e) {
-      alert('שגיאה בהוספת רשומה: ' + e);
+      showError('שגיאה בהוספת רשומה: ' + e);
     } finally {
       composer.setBusy(false);
     }
@@ -312,7 +312,7 @@
       const key = dayKey(currentDate);
       dayCache.set(key, currentList().filter(e => e.id !== id));
       renderEntries(currentList());
-    } catch (e) { alert('שגיאה במחיקה: ' + e); }
+    } catch (e) { showError('שגיאה במחיקה: ' + e); }
   }
 
   // ── עריכה במקום ──────────────────────────────────────────────

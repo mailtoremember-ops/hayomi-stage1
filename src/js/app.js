@@ -120,6 +120,7 @@
     window.HistoryView?.clear?.();
     window.NotesView?.clear?.();
     window.Categories?.clear();
+    document.getElementById('error-overlay')?.remove();
 
     try { await API.lock(); }
     catch (e) { console.error('lock:', e); }
@@ -438,6 +439,7 @@ window.confirmDialog = function(message, okLabel = 'מחק') {
 
     msg.textContent = message;
     okBtn.textContent = okLabel;
+    msg.nextElementSibling.hidden = okLabel !== 'מחק';   // ההערה על שחזור שייכת למחיקה בלבד
     overlay.classList.remove('hidden');
 
     function cleanup(result) {
@@ -458,6 +460,32 @@ window.confirmDialog = function(message, okLabel = 'מחק') {
     noBtn.addEventListener('click', onNo);
     overlay.addEventListener('click', onOverlay);
   });
+};
+
+// ── showError — מחליף את window.alert() ────────────────────
+// ב-Tauri ‏alert() דורש הרשאת dialog.message, ובלעדיה ההודעה לא מוצגת
+window.showError = function(message) {
+  document.getElementById('error-overlay')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'error-overlay';
+  overlay.className = 'error-overlay';
+  const box = document.createElement('div');
+  box.className = 'error-box';
+  box.setAttribute('role', 'alertdialog');
+  const text = document.createElement('p');
+  text.textContent = message;
+  const ok = document.createElement('button');
+  ok.type = 'button';
+  ok.className = 'set-btn primary';
+  ok.textContent = 'אישור';
+  ok.addEventListener('click', () => overlay.remove());
+  ok.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); overlay.remove(); }
+  });
+  box.append(text, ok);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  ok.focus();
 };
 
   // ── ESC ──────────────────────────────────────────────────────

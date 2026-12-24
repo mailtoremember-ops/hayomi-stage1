@@ -355,7 +355,7 @@
       await doSearch();
       container.scrollTop = keep;
     } catch (e) {
-      alert('שגיאה במחיקה: ' + e);
+      showError('שגיאה במחיקה: ' + e);
     }
   }
 

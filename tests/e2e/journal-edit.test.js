@@ -1,4 +1,3 @@
-
 // בדיקות קצה-לקצה לעריכה במקום ול-composer, מול index.html האמיתי ו-mock.js ב-jsdom.
 // לא רצות ב-CI (ה-glob שם הוא tests/js/*.test.js): jsdom אינו תלות של הפרויקט.
 // הרצה:  npm i --no-save jsdom  &&  TZ=Asia/Jerusalem node --test tests/e2e/
@@ -43,7 +42,7 @@ async function boot() {
     runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.Element.prototype.scrollIntoView = () => {};
-      w.alert = m => errors.push('alert: ' + m);
+      w.showError = m => errors.push('error: ' + m);
       w.HTMLElement.prototype.showPicker = () => {};
     },
   });

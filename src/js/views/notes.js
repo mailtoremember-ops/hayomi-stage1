@@ -288,7 +288,7 @@
       openNote(note.id);
       noteTitleInp.select();
     } catch (e) {
-      alert('שגיאה ביצירת רשימה: ' + e);
+      showError('שגיאה ביצירת רשימה: ' + e);
     }
   }
 
@@ -410,7 +410,7 @@
         await API.reorderNotes(ids);
       } catch (e) {
         console.error('reorder:', e);
-        alert('שגיאה בשמירת סדר הרשימות: ' + e);
+        showError('שגיאה בשמירת סדר הרשימות: ' + e);
         try { notes = await API.getNotes(); renderList(); updateToolbar(); } catch (_) {}   // סנכרון מחדש
       }
     });
@@ -442,7 +442,7 @@
       updateToolbar();
     } catch (e) {
       if (isDirty) saveTimer = setTimeout(saveActive, 1500);
-      alert('שגיאה במחיקה: ' + e);
+      showError('שגיאה במחיקה: ' + e);
     }
   }
 

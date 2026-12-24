@@ -40,7 +40,7 @@ async function boot() {
     runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.Element.prototype.scrollIntoView = () => {};
-      w.alert = m => errors.push('alert: ' + m);
+      w.showError = m => errors.push('error: ' + m);
       w.HTMLElement.prototype.showPicker = () => {};
       w.IntersectionObserver = class {
         constructor(cb, opts) { this.cb = cb; this.opts = opts; this.targets = new Set(); observers.push(this); }

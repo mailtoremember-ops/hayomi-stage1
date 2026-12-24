@@ -670,3 +670,14 @@ input.has-suggestions {
 .entry-meta:empty + .entry-content::before {
   content: ""; float: left; width: 4.5rem; height: 1.55em;
 }
+
+/* ── הודעת שגיאה ────────────────────────────────────────── */
+.error-overlay {
+  position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center;
+}
+.error-box {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg); width: 300px; padding: 1.25rem; text-align: center;
+}
+.error-box p { margin: 0 0 1rem; font-size: .9rem; overflow-wrap: anywhere; }

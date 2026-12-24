@@ -53,7 +53,7 @@
           if (cur.card.isConnected) cur.card.replaceWith(build(updated));
         }
       } catch (e) {
-        alert('שגיאה בשמירה: ' + e);
+        showError('שגיאה בשמירה: ' + e);
         if (ed === cur) { cur.saving = false; cur.composer.setBusy(false); }
       }
     }
