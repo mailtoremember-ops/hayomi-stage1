@@ -644,3 +644,5 @@ body {
 }
 .settings-modal .modal-actions .set-btn { width: auto; min-width: 72px; margin: 0; }
 .settings-modal .lock-error:empty { display: none; }
+
+::highlight(history-find) { background-color: #ffe58a; color: #1f1f1f; }

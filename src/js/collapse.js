@@ -62,6 +62,7 @@
     content.classList.add('collapsible');
     states.set(content, { id, btn, query });
     observer.observe(content);
+    queueMicrotask(() => update(content));         // מקצרים לפני הציור הראשון
   }
 
   function setLines(n) {

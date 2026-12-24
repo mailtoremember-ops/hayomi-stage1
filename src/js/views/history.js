@@ -62,6 +62,35 @@
         !groups.some(g => g.items.some(e => e.id === editor.id))) container.prepend(card);
   }
 
+  // ── הדגשת מילות החיפוש ───────────────────────────────────────
+  let shownQuery  = null;           // מילת החיפוש של התוצאות שמוצגות עכשיו
+  let paintQueued = false;
+
+  function paintMatches() {
+    paintQueued = false;
+    const registry = window.CSS && window.CSS.highlights;
+    if (!registry) return;
+    registry.delete('history-find');
+    if (!shownQuery) return;
+    const found = [];
+    container.querySelectorAll('.entry-content').forEach(content => {
+      window.NoteFind.locate(content, shownQuery).forEach(m => {
+        const r = document.createRange();
+        r.setStart(m.startNode, m.startOffset);
+        r.setEnd(m.endNode, m.endOffset);
+        found.push(r);
+      });
+    });
+    if (found.length) registry.set('history-find', new window.Highlight(...found));
+  }
+
+  // פעם אחת אחרי שכל הכרטיסים כבר בדף
+  function queuePaint() {
+    if (paintQueued) return;
+    paintQueued = true;
+    queueMicrotask(paintMatches);
+  }
+
   let initialized = false;
   function initOnce() {
     if (initialized) return;
@@ -172,7 +201,8 @@
   async function doSearch() {
     const token = ++searchToken;
     syncFilterState();
-    showMessage('טוען...');
+    // התוצאות הקודמות נשארות על המסך עד שהחדשות מוכנות — בלי ריצוד
+    if (!container.firstChild) showMessage('טוען...');
     const params = {
       query:    searchText.value.trim() || null,
       category: searchCat.value.trim()  || null,
@@ -183,6 +213,7 @@
     try {
       const entries = await API.searchEntries(params);
       if (token !== searchToken) return;
+      shownQuery = params.query;
       render(entries);
     } catch (e) {
       if (token !== searchToken) return;
@@ -307,7 +338,8 @@
     window.Sanitize.setContent(content, entry, 'entry');
 
     card.append(actions, meta, content);
-    window.Collapse.attach(content, entry.id, searchText.value.trim());
+    window.Collapse.attach(content, entry.id, shownQuery);
+    queuePaint();
     return card;
   }
 
@@ -335,6 +367,8 @@
     groups    = [];
     nextGroup = 0;
     container.textContent = '';
+    shownQuery = null;
+    paintMatches();
     searchText.value = '';
     searchCat.value  = '';
     searchTone.value = '';
